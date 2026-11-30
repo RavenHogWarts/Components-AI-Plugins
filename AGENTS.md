@@ -64,7 +64,7 @@ GitHub Actions 的 `release.yml` 工作流（触发条件 `push: tags: ['*-v*']`
 }
 ```
 
-**更新地址**：本仓库插件的 `extensions["xdb-ai"].updateUrl` 统一指向仓库地址，`ravenhogwarts-plugin-updater`（RavenHogWarts 插件更新器，非官方）据此在 AI 设置的插件列表里提供「检查/更新」按钮：GitHub 仓库地址 → 从 Releases 资产 `<name>-v<version>.zip` 取最高版本；其他 URL → 视为版本清单 JSON `{ version, url, notes?, name? }`。更新只覆盖包内文件（不动 `data.json`），完成后自动重载；包内清单缺少 `updateUrl` 时沿用本地已声明的值。应用本身没有该扩展点，按钮是 DOM 注入（按行标题匹配、MutationObserver 跟随重渲染）。
+**更新地址**：本仓库插件的 `extensions["xdb-ai"].updateUrl` 统一指向仓库地址，`ravenhogwarts-plugin-updater`（RavenHogWarts 插件更新器，非官方）据此在 AI 设置的插件列表里提供「检查/更新」按钮：GitHub 仓库地址 → 从 Releases 资产 `<name>-v<version>.zip` 取最高版本；其他 URL → 视为版本清单 JSON `{ version, url, notes?, name? }`。更新只覆盖包内文件（不动 `data.json`），完成后自动重载；包内清单缺少 `updateUrl` 时写回本地已声明的值。未声明 `updateUrl` 的外部插件走「默认更新源」兜底（更新器设置，缺省为本仓库地址）：该仓库 Releases 里有 `<name>-v*.zip` 资产才纳入管理，更新后把地址写回其清单，因此老版本 Release 无需为此重发。应用本身没有该扩展点，按钮是 DOM 注入（按行标题匹配、MutationObserver 跟随重渲染）。
 
 ### 入口骨架（src/main.ts）
 

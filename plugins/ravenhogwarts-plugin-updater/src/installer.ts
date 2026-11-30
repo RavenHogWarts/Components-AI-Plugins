@@ -1,6 +1,7 @@
-import type { FileApi, HttpClient, PluginInfo } from '@obsidian-components/ai-api';
+import type { FileApi, HttpClient, PluginInfo, PluginManifest } from '@obsidian-components/ai-api';
 import { unzipSync } from 'fflate';
 import { readUpdateUrl } from './manifest';
+import { parseGithubRepo } from './source';
 
 interface PackageFile {
   readonly rel: string;
@@ -22,10 +23,15 @@ export class PackageInstaller {
     private readonly files: FileApi,
   ) {}
 
-  async install(info: PluginInfo, url: string, signal: AbortSignal): Promise<readonly string[]> {
+  async install(
+    info: PluginInfo,
+    url: string,
+    signal: AbortSignal,
+    injectUpdateUrl?: string,
+  ): Promise<readonly string[]> {
     if (!info.path) throw new Error('内置插件没有包目录，无法更新');
     const bytes = await this.download(url, signal);
-    const entries = extractPackage(bytes, info.manifest.name, preserveUpdateUrl(info));
+    const entries = extractPackage(bytes, info.manifest.name, preserveUpdateUrl(info.manifest, injectUpdateUrl));
     const separator = info.path.includes('\\') ? '\\' : '/';
     const base = info.path.replace(/[\\/]+$/, '');
     // plugin.json 最后写入：中途失败时旧清单仍在，重载后报错可定位
@@ -54,11 +60,14 @@ export class PackageInstaller {
 }
 
 /**
- * 包内清单缺少 updateUrl 时沿用本地已声明的更新地址。
+ * 包内清单缺少 updateUrl 时写入本地已声明的更新地址（或本次实际使用的默认源）。
  * 更新源属于已安装实例的配置（类似 data.json），否则更新到未采用该约定的旧版本后插件会脱离管理。
  */
-function preserveUpdateUrl(info: PluginInfo): (manifestText: string) => string {
-  const local = readUpdateUrl(info);
+function preserveUpdateUrl(
+  manifest: PluginManifest,
+  injected?: string,
+): (manifestText: string) => string {
+  const local = readUpdateUrl(manifest) ?? (injected && parseGithubRepo(injected) ? injected.trim() : undefined);
   return (manifestText: string) => {
     if (!local) return manifestText;
     const incoming = JSON.parse(manifestText) as { extensions?: Record<string, unknown> };

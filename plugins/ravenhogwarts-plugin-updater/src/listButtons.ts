@@ -1,5 +1,5 @@
 import type { PluginInfo } from '@obsidian-components/ai-api';
-import { BRAND, displayNameOf, isUpdatable } from './manifest';
+import { BRAND, displayNameOf } from './manifest';
 import { ICONS } from './icons';
 import type { Entry, UpdateStore } from './store';
 
@@ -155,7 +155,7 @@ export class ListButtons {
       if (node instanceof Element && node.classList.contains('xdb--PluginVersion')) continue;
       text += node.textContent ?? '';
     }
-    const candidates = tracked.filter((info) => isUpdatable(info) && displayNameOf(info) === text.trim());
+    const candidates = tracked.filter((info) => displayNameOf(info) === text.trim());
     if (candidates.length <= 1) return candidates[0];
     const description = row.querySelector('.xdb--SettingRowDescription')?.textContent?.trim();
     return (

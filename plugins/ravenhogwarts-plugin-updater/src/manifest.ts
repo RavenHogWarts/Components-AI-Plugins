@@ -1,4 +1,4 @@
-import type { PluginInfo } from '@obsidian-components/ai-api';
+import type { PluginInfo, PluginManifest } from '@obsidian-components/ai-api';
 
 /** 清单里承载 xdb-ai 平台扩展的键；更新地址约定写在 extensions['xdb-ai'].updateUrl */
 const PLATFORM_KEY = 'xdb-ai';
@@ -14,17 +14,17 @@ export function displayNameOf(info: PluginInfo): string {
 }
 
 /** 读取 plugin.json 声明的更新地址；未声明或非字符串返回 undefined。 */
-export function readUpdateUrl(info: PluginInfo): string | undefined {
-  const extensions = info.manifest.extensions as Record<string, unknown> | undefined;
+export function readUpdateUrl(manifest: PluginManifest): string | undefined {
+  const extensions = manifest.extensions as Record<string, unknown> | undefined;
   const platform = extensions?.[PLATFORM_KEY];
   if (!platform || typeof platform !== 'object') return undefined;
   const url = (platform as Record<string, unknown>).updateUrl;
   return typeof url === 'string' && url.trim() ? url.trim() : undefined;
 }
 
-/** 可被本插件管理的插件：外部安装（有包目录）且声明了更新地址。 */
-export function isUpdatable(info: PluginInfo): boolean {
-  return Boolean(info.path) && readUpdateUrl(info) !== undefined;
+/** 外部安装的插件（有包目录）；内置插件没有目录，不可更新也不该出现在管理列表里。 */
+export function isExternal(info: PluginInfo): boolean {
+  return Boolean(info.path);
 }
 
 export function currentVersionOf(info: PluginInfo): string {

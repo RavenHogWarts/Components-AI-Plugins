@@ -9,6 +9,11 @@ export interface ReleaseCandidate {
   readonly notes?: string;
 }
 
+export interface GithubRepo {
+  readonly owner: string;
+  readonly repo: string;
+}
+
 interface GithubRelease {
   readonly tag_name: string;
   readonly draft: boolean;
@@ -34,52 +39,77 @@ const USER_AGENT = 'RavenHogWarts-plugin-updater';
 /** 同一仓库的发布列表在一个检查周期内只请求一次（GitHub 匿名 API 每小时 60 次）。 */
 export type ReleaseCache = Map<string, Promise<readonly GithubRelease[]>>;
 
+export function parseGithubRepo(url: string): GithubRepo | null {
+  const match = GITHUB_REPO.exec(url.trim());
+  return match ? { owner: match[1], repo: match[2] } : null;
+}
+
+/** 从发布列表里挑出 `<name>-v<version>.zip` 资产的最高版本；没有则 null。 */
+export function pickFromReleases(releases: readonly GithubRelease[], pluginName: string): ReleaseCandidate | null {
+  const assetPattern = new RegExp(`^${escapeRegExp(pluginName)}-v(.+)\\.zip$`);
+  let best: ReleaseCandidate | null = null;
+  for (const release of releases) {
+    if (release.draft || release.prerelease) continue;
+    for (const asset of release.assets) {
+      const match = assetPattern.exec(asset.name);
+      if (!match || !asset.browser_download_url) continue;
+      const candidate: ReleaseCandidate = {
+        version: match[1],
+        url: asset.browser_download_url,
+        notes: release.body?.trim() || undefined,
+      };
+      if (!best || compareVersions(candidate.version, best.version) > 0) best = candidate;
+    }
+  }
+  return best;
+}
+
 /**
- * 把 plugin.json 的 updateUrl 解析为最新可安装版本。
+ * 把更新地址解析为最新可安装版本。
  * 两种地址形态：
  *  - GitHub 仓库（https://github.com/<owner>/<repo>）：从 Releases 的资产里取 `<name>-v<version>.zip` 的最高版本；
  *  - 其他 URL：视为自托管版本清单 JSON（{ version, url, notes?, name? }）。
+ * 插件未声明地址时使用 fallback（默认更新源，仅支持 GitHub 仓库形态）。
  */
 export class UpdateSource {
   constructor(private readonly http: HttpClient) {}
 
-  async latest(info: PluginInfo, signal: AbortSignal, cache?: ReleaseCache): Promise<ReleaseCandidate | null> {
-    const updateUrl = readUpdateUrl(info);
-    if (!updateUrl) return null;
-    const github = GITHUB_REPO.exec(updateUrl);
-    if (github) return this.fromGithub(info.manifest.name, github[1], github[2], signal, cache);
-    return this.fromManifest(info.manifest.name, updateUrl, signal);
+  /** 解析某个插件实际生效的更新地址：清单声明优先，否则回退到默认源。 */
+  static resolveSource(info: PluginInfo, fallback?: string): string | undefined {
+    return readUpdateUrl(info.manifest) ?? (fallback && parseGithubRepo(fallback) ? fallback.trim() : undefined);
+  }
+
+  async latest(
+    info: PluginInfo,
+    signal: AbortSignal,
+    cache?: ReleaseCache,
+    fallback?: string,
+  ): Promise<ReleaseCandidate | null> {
+    const source = UpdateSource.resolveSource(info, fallback);
+    if (!source) return null;
+    const github = parseGithubRepo(source);
+    if (github) return this.fromGithub(info.manifest.name, github, signal, cache);
+    return this.fromManifest(info.manifest.name, source, signal);
+  }
+
+  /** 读取一个仓库的发布列表；同一 cache 内同仓库只请求一次。 */
+  releases(repo: GithubRepo, signal: AbortSignal, cache?: ReleaseCache): Promise<readonly GithubRelease[]> {
+    const key = `${repo.owner}/${repo.repo}`;
+    let releases = cache?.get(key);
+    if (!releases) {
+      releases = this.fetchReleases(repo.owner, repo.repo, signal);
+      cache?.set(key, releases);
+    }
+    return releases;
   }
 
   private async fromGithub(
     pluginName: string,
-    owner: string,
-    repo: string,
+    repo: GithubRepo,
     signal: AbortSignal,
     cache?: ReleaseCache,
   ): Promise<ReleaseCandidate | null> {
-    const key = `${owner}/${repo}`;
-    let releases = cache?.get(key);
-    if (!releases) {
-      releases = this.fetchReleases(owner, repo, signal);
-      cache?.set(key, releases);
-    }
-    const assetPattern = new RegExp(`^${escapeRegExp(pluginName)}-v(.+)\\.zip$`);
-    let best: ReleaseCandidate | null = null;
-    for (const release of await releases) {
-      if (release.draft || release.prerelease) continue;
-      for (const asset of release.assets) {
-        const match = assetPattern.exec(asset.name);
-        if (!match || !asset.browser_download_url) continue;
-        const candidate: ReleaseCandidate = {
-          version: match[1],
-          url: asset.browser_download_url,
-          notes: release.body?.trim() || undefined,
-        };
-        if (!best || compareVersions(candidate.version, best.version) > 0) best = candidate;
-      }
-    }
-    return best;
+    return pickFromReleases(await this.releases(repo, signal, cache), pluginName);
   }
 
   private async fetchReleases(owner: string, repo: string, signal: AbortSignal): Promise<readonly GithubRelease[]> {

@@ -137,11 +137,11 @@ Conventional Commits（`feat` / `fix` / `chore` / `docs` / `build` / `refactor`�
 
 [![下载 live-session-title-v0.3.1.zip](https://img.shields.io/github/v/release/RavenHogWarts/Components-AI-Plugins?filter=live-session-title-v*&label=%E4%B8%8B%E8%BD%BD)](https://github.com/RavenHogWarts/Components-AI-Plugins/releases/download/live-session-title-v0.3.1/live-session-title-v0.3.1.zip)
 
-### ravenhogwarts-plugin-updater（v0.1.0）
+### ravenhogwarts-plugin-updater（v0.1.1）
 
 RavenHogWarts 插件更新器（非官方）：在 AI 设置的插件列表中为声明了更新地址（extensions['xdb-ai'].updateUrl）的插件提供检查/更新按钮，从 GitHub Releases 或版本清单获取新版本，下载覆盖后自动重载。
 
-[![下载 ravenhogwarts-plugin-updater-v0.1.0.zip](https://img.shields.io/github/v/release/RavenHogWarts/Components-AI-Plugins?filter=ravenhogwarts-plugin-updater-v*&label=%E4%B8%8B%E8%BD%BD)](https://github.com/RavenHogWarts/Components-AI-Plugins/releases/download/ravenhogwarts-plugin-updater-v0.1.0/ravenhogwarts-plugin-updater-v0.1.0.zip)
+[![下载 ravenhogwarts-plugin-updater-v0.1.1.zip](https://img.shields.io/github/v/release/RavenHogWarts/Components-AI-Plugins?filter=ravenhogwarts-plugin-updater-v*&label=%E4%B8%8B%E8%BD%BD)](https://github.com/RavenHogWarts/Components-AI-Plugins/releases/download/ravenhogwarts-plugin-updater-v0.1.1/ravenhogwarts-plugin-updater-v0.1.1.zip)
 
 ### session-toc（v0.1.2）
 

@@ -1,13 +1,13 @@
 import { Plugin } from '@obsidian-components/ai-api';
 import type { FileApi, HttpClient, PluginInfo, PluginManager } from '@obsidian-components/ai-api';
 import { createElement } from 'react';
-import { createReactView, mountSettingsView } from 'ai-plugin-kit';
+import { createReactView, mountSettingsView, SettingsStore } from 'ai-plugin-kit';
 import { PackageInstaller } from './installer';
 import { ListButtons } from './listButtons';
-import { BRAND, currentVersionOf, displayNameOf, errorMessage, isUpdatable } from './manifest';
-import { PluginUpdaterSettings, type SettingsInput } from './settings';
+import { BRAND, currentVersionOf, displayNameOf, errorMessage, isExternal, readUpdateUrl } from './manifest';
+import { PluginUpdaterSettings, type SettingsInput, type UpdateSettings } from './settings';
 import { compareVersions } from './semver';
-import { UpdateSource, type ReleaseCache } from './source';
+import { parseGithubRepo, pickFromReleases, UpdateSource, type ReleaseCache } from './source';
 import { UpdateStore } from './store';
 import { createUi, type Ui } from './ui';
 
@@ -18,17 +18,23 @@ const SettingsForm = createReactView<SettingsInput>((input) =>
   createElement(PluginUpdaterSettings, input),
 );
 
+type AvailableEntry = Extract<ReturnType<UpdateStore['get']>, { state: 'available' }>;
+
 export default class PluginUpdaterPlugin extends Plugin {
   static inject = ['pluginManager', 'httpClient', 'files'] as const;
 
   private pm!: PluginManager;
   private readonly store = new UpdateStore();
+  private preferences!: SettingsStore<UpdateSettings>;
   private source!: UpdateSource;
   private installer!: PackageInstaller;
   private ui!: Ui;
   private buttons!: ListButtons;
   private releasePlugins?: () => void;
+  private releasePreferences?: () => void;
   private readyTimer?: ReturnType<typeof setTimeout>;
+  /** 未声明 updateUrl、但在默认源里能找到发布包的插件名；由最近一次全量检查得出 */
+  private implicit = new Set<string>();
 
   async onResolving(): Promise<void> {
     const pm = this.dependencies['pluginManager'] as PluginManager | undefined;
@@ -39,6 +45,17 @@ export default class PluginUpdaterPlugin extends Plugin {
     this.source = new UpdateSource(http);
     this.installer = new PackageInstaller(http, files);
     this.ui = createUi();
+
+    // 默认源的缺省值取本插件清单声明的仓库；用户清空（存成 ""）后保持关闭
+    const defaultSource = readUpdateUrl(this.api.manifest) ?? '';
+    const parse = (raw: unknown): UpdateSettings => ({
+      defaultSource:
+        raw && typeof (raw as UpdateSettings).defaultSource === 'string'
+          ? (raw as UpdateSettings).defaultSource
+          : defaultSource,
+    });
+    this.preferences = new SettingsStore<UpdateSettings>(this.api, parse(await this.api.readData()), parse);
+
     this.buttons = new ListButtons({
       tracked: () => this.tracked(),
       store: this.store,
@@ -48,12 +65,19 @@ export default class PluginUpdaterPlugin extends Plugin {
 
     // 重载后清单版本变化，列表行重渲染，需重新匹配并刷新按钮状态
     this.releasePlugins = this.pm.on('plugin.updated', () => this.buttons.scan());
+    // 默认源变化会改变哪些插件受管，立即重新检查
+    this.releasePreferences = this.preferences.subscribe(() => {
+      this.implicit = new Set();
+      void this.checkAll();
+    });
 
     mountSettingsView<SettingsInput>(this.api, SettingsForm, () => ({
       store: this.store,
+      settings: this.preferences,
       tracked: () => this.tracked(),
       onCheckAll: () => void this.checkAll(),
       onActivate: (name) => void this.activate(name),
+      onDefaultSourceChange: (value) => void this.preferences.update({ defaultSource: value }),
     }));
   }
 
@@ -69,31 +93,61 @@ export default class PluginUpdaterPlugin extends Plugin {
     this.readyTimer = undefined;
     this.releasePlugins?.();
     this.releasePlugins = undefined;
+    this.releasePreferences?.();
+    this.releasePreferences = undefined;
     this.buttons?.destroy();
     this.ui?.destroy();
   }
 
+  /** 受管插件：清单声明了 updateUrl，或被默认源收录 */
   private tracked(): PluginInfo[] {
-    return this.pm.list().filter(isUpdatable);
+    return this.pm
+      .list()
+      .filter((info) => isExternal(info) && (readUpdateUrl(info.manifest) !== undefined || this.implicit.has(info.manifest.name)));
+  }
+
+  /** 默认更新源；只有 GitHub 仓库地址才能枚举发布包，其他形态不参与兜底 */
+  private fallbackSource(): string | undefined {
+    const url = this.preferences.getSettings().defaultSource.trim();
+    return url && parseGithubRepo(url) ? url : undefined;
   }
 
   private async checkAll(): Promise<void> {
-    const infos = this.tracked();
-    if (infos.length === 0 || this.store.getSnapshot().busy) return;
+    const externals = this.pm.list().filter(isExternal);
+    if (externals.length === 0 || this.store.getSnapshot().busy) return;
+    const signal = this.api.signal;
+    const fallback = this.fallbackSource();
     this.store.beginAll();
     try {
       const cache: ReleaseCache = new Map();
-      await Promise.all(infos.map((info) => this.checkOne(info, cache)));
+      const explicit = externals.filter((info) => readUpdateUrl(info.manifest) !== undefined);
+      const undeclared = fallback ? externals.filter((info) => readUpdateUrl(info.manifest) === undefined) : [];
+      const next = new Set<string>();
+      if (fallback && undeclared.length > 0) {
+        try {
+          const releases = await this.source.releases(parseGithubRepo(fallback) as { owner: string; repo: string }, signal, cache);
+          for (const info of undeclared) {
+            if (pickFromReleases(releases, info.manifest.name)) next.add(info.manifest.name);
+          }
+        } catch (error) {
+          if (!signal.aborted) console.warn(`[${BRAND}] 读取默认源失败，仅检查已声明地址的插件`, error);
+        }
+      }
+      if (signal.aborted) return;
+      this.implicit = next;
+      await Promise.all([...explicit, ...undeclared.filter((info) => next.has(info.manifest.name))].map((info) => this.checkOne(info, cache)));
     } finally {
-      if (!this.api.signal.aborted) this.store.endAll();
+      if (!signal.aborted) this.store.endAll();
     }
   }
 
   private async checkOne(info: PluginInfo, cache?: ReleaseCache): Promise<void> {
     const name = info.manifest.name;
+    const signal = this.api.signal;
+    const fallback = readUpdateUrl(info.manifest) ? undefined : this.fallbackSource();
     this.store.set(name, { state: 'checking' });
     try {
-      const candidate = await this.source.latest(info, this.api.signal, cache);
+      const candidate = await this.source.latest(info, signal, cache, fallback);
       const checkedAt = Date.now();
       if (candidate && compareVersions(candidate.version, currentVersionOf(info)) > 0) {
         this.store.set(name, {
@@ -101,13 +155,14 @@ export default class PluginUpdaterPlugin extends Plugin {
           latest: candidate.version,
           url: candidate.url,
           notes: candidate.notes,
+          updateUrl: UpdateSource.resolveSource(info, fallback),
           checkedAt,
         });
       } else {
         this.store.set(name, { state: 'up-to-date', latest: candidate?.version ?? currentVersionOf(info), checkedAt });
       }
     } catch (error) {
-      if (this.api.signal.aborted) return;
+      if (signal.aborted) return;
       this.store.set(name, { state: 'error', message: errorMessage(error) });
     }
   }
@@ -146,14 +201,11 @@ export default class PluginUpdaterPlugin extends Plugin {
     }
   }
 
-  private async update(
-    info: PluginInfo,
-    entry: Extract<ReturnType<UpdateStore['get']>, { state: 'available' }>,
-  ): Promise<void> {
+  private async update(info: PluginInfo, entry: AvailableEntry): Promise<void> {
     const name = info.manifest.name;
     this.store.set(name, { state: 'updating', latest: entry.latest });
     try {
-      await this.installer.install(info, entry.url, this.api.signal);
+      await this.installer.install(info, entry.url, this.api.signal, entry.updateUrl);
       await this.pm.reload(name);
       // 自更新：reload 已结束本次加载，后续状态由新实例负责，不得再触碰旧 store/DOM
       if (this.api.signal.aborted) return;
@@ -167,3 +219,4 @@ export default class PluginUpdaterPlugin extends Plugin {
     }
   }
 }
+
