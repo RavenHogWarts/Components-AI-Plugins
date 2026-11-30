@@ -245,9 +245,12 @@ function useDraftInput<T>(value: T | undefined): [T | undefined, (next: T) => vo
   return [draft, setDraft];
 }
 
-/** 单行文本/数字输入行；type="number" 时配合 min/max 使用，值在 onBlur 时提交 */
-export const SettingText = forwardRef<HTMLInputElement, FieldProps & React.InputHTMLAttributes<HTMLInputElement>>(
-  function SettingText(props, ref) {
+/** 单行文本/数字输入行；type="number" 时配合 min/max 使用，值在 onBlur 时提交。
+ *  原生 size 与 FieldProps.size 冲突（交集为 never），故剔除原生 size 以支持尺寸档位。 */
+export const SettingText = forwardRef<
+  HTMLInputElement,
+  FieldProps & Omit<React.InputHTMLAttributes<HTMLInputElement>, 'size'>
+>(function SettingText(props, ref) {
     const { label, description, error, disabled, size, orientation, id, value, onChange, ...rest } = props;
     // 受控但未提供 onChange 时内置草稿：React 对「有 value 无 onChange」的输入视为只读，无法编辑
     const editable = value !== undefined && onChange === undefined;
