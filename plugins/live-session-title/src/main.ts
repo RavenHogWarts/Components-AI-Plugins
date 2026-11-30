@@ -33,6 +33,7 @@ export default class LiveSessionTitlePlugin extends Plugin {
         sessionManager: this.dependencies['sessionManager'] as SessionManager,
         modelProviderManager: this.dependencies['modelProviderManager'] as ModelProviderManager,
         transcriptFactory: this.dependencies['transcriptFactory'] as TranscriptFactory,
+        isBuiltinTitleEnabled: () => api.app.pluginManager.get('auto-session-title')?.enabled === true,
       },
       this.store.getSettings,
       api.signal,

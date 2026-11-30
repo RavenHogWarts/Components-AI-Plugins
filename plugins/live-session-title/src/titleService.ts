@@ -4,6 +4,7 @@ import type {
   SessionManager,
   TranscriptFactory,
 } from '@obsidian-components/ai-api';
+import { abortableDelay, withFsRetry } from 'ai-plugin-kit';
 import { generateTitle } from './generate';
 import { isExcluded, type PluginSettings } from './settings';
 import { collectHistory } from './text';
@@ -13,21 +14,34 @@ export interface TitleServiceDeps {
   sessionManager: SessionManager;
   modelProviderManager: ModelProviderManager;
   transcriptFactory: TranscriptFactory;
+  /** 内置 auto-session-title 是否启用；启用时首轮标题由其负责 */
+  isBuiltinTitleEnabled: () => boolean;
 }
 
 type Timer = ReturnType<typeof setTimeout>;
 
+/** 内置 auto-session-title 监听的回合结束事件：这些时刻应用会集中持久化 session 文件 */
+const TURN_END_TYPES: ReadonlySet<string> = new Set(['turn.completed', 'turn.cancelled', 'session.error']);
+
+function hasTitle(data: { title?: string }): boolean {
+  return (data.title ?? '').trim().length > 0;
+}
+
 /**
  * 监听事件总线的 session.updated，按会话防抖后：
- * 校验空闲 / 排除规则 / 内容游标前进 → 调模型生成标题 → session.update 写回。
+ * 校验空闲 / 排除规则 / 首轮让位 / 内容游标前进 → 调模型生成标题 → 等静默窗口 → session.update 写回。
  *
  * 防循环：以转写游标（transcript.cursor）判重——我们自己写入标题虽然也会触发
  * session.updated，但游标未前进，直接跳过。
+ *
+ * 与内置 auto-session-title 共存：内置只在首轮（标题为空）于 turn.completed 后写一次；
+ * 本插件默认跳过无标题会话，只在后续轮次更新，避免首轮两个插件同时 rename 同一 session.json。
  */
 export class TitleService {
   private readonly timers = new Map<string, Timer>();
   private readonly inflight = new Set<string>();
   private readonly lastCursor = new Map<string, number>();
+  private readonly turnEndedAt = new Map<string, number>();
   private releaseBus?: () => void;
 
   constructor(
@@ -38,8 +52,12 @@ export class TitleService {
 
   start(): void {
     this.releaseBus = this.deps.eventBus.subscribe((message) => {
-      if (message.type === 'session.updated' && typeof message.sessionId === 'string') {
-        this.schedule(message.sessionId);
+      const sessionId = message.sessionId;
+      if (typeof sessionId !== 'string') return;
+      if (message.type === 'session.updated') {
+        this.schedule(sessionId);
+      } else if (TURN_END_TYPES.has(message.type)) {
+        this.turnEndedAt.set(sessionId, Date.now());
       }
     });
   }
@@ -49,6 +67,7 @@ export class TitleService {
     this.releaseBus = undefined;
     for (const timer of this.timers.values()) clearTimeout(timer);
     this.timers.clear();
+    this.turnEndedAt.clear();
   }
 
   private schedule(sessionId: string): void {
@@ -79,6 +98,8 @@ export class TitleService {
       // 只在空闲（当前轮次已结束）时更新，避免生成中途反复触发
       if (session.status !== 'idle') return;
       if (isExcluded(session.data, settings)) return;
+      // 首轮让位：内置标题插件会在 turn.completed 后写入首个标题；内置未启用时仍由本插件兜底
+      if (settings.deferFirstTitle && !hasTitle(session.data) && this.deps.isBuiltinTitleEnabled()) return;
 
       let transcript;
       try {
@@ -105,15 +126,7 @@ export class TitleService {
       );
       if (title == null) return;
 
-      // 模型调用期间会话可能已开始/结束新轮次：重读最新数据并仅在空闲时写回。
-      // 避免用过期数据覆盖新内容；也避免在应用活跃持久化（status/事件保存）时
-      // 并发写同一 session.json——Windows 下并发保存会触发原子重命名 EPERM。
-      const latest = await this.deps.sessionManager.getById(sessionId);
-      if (!latest || latest.status !== 'idle') return;
-      if (title === latest.data.title) return;
-
-      this.signal.throwIfAborted();
-      await latest.update({ ...latest.data, title });
+      await this.writeTitle(sessionId, title, settings);
     } catch (error) {
       if (!this.signal.aborted) {
         console.warn('[live-session-title] 更新标题失败:', error);
@@ -121,5 +134,33 @@ export class TitleService {
     } finally {
       this.inflight.delete(sessionId);
     }
+  }
+
+  /**
+   * 写回标题。每次尝试都重读最新记录并仅在空闲时合并，避免用过期数据覆盖新内容。
+   * 回合结束后先等静默窗口：应用的状态持久化与内置标题写入都集中在该时刻，
+   * Windows 下并发 rename 同一 session.json 会触发 EPERM；残余的瞬时错误再按退避重试。
+   */
+  private async writeTitle(sessionId: string, title: string, settings: PluginSettings): Promise<void> {
+    await withFsRetry(
+      async (): Promise<void> => {
+        await this.waitQuiet(sessionId, settings.quietMs);
+        const latest = await this.deps.sessionManager.getById(sessionId);
+        if (!latest || latest.status !== 'idle') return;
+        if (title === latest.data.title) return;
+
+        this.signal.throwIfAborted();
+        await latest.update({ ...latest.data, title });
+      },
+      { signal: this.signal },
+    );
+  }
+
+  /** 距最近一次回合结束不足 quietMs 时等待补足；未观察到回合结束则不等待 */
+  private async waitQuiet(sessionId: string, quietMs: number): Promise<void> {
+    const endedAt = this.turnEndedAt.get(sessionId);
+    if (endedAt === undefined) return;
+    const remain = quietMs - (Date.now() - endedAt);
+    if (remain > 0) await abortableDelay(remain, this.signal);
   }
 }

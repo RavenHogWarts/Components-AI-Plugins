@@ -16,6 +16,10 @@ export interface PluginSettings {
   prompt: string;
   maxLength: number;
   debounceMs: number;
+  /** 回合结束后至少等待多久再写回，避开应用自身持久化与内置标题写入 */
+  quietMs: number;
+  /** 首轮标题交给内置 auto-session-title（仅在内置启用时生效） */
+  deferFirstTitle: boolean;
   historyMessages: number;
   exclusions: Exclusions;
 }
@@ -32,6 +36,8 @@ export const DEFAULT_SETTINGS: PluginSettings = {
   prompt: DEFAULT_PROMPT,
   maxLength: 30,
   debounceMs: 8000,
+  quietMs: 3000,
+  deferFirstTitle: true,
   historyMessages: 10,
   exclusions: { sessionIds: [], titlePatterns: [], agents: [] },
 };
@@ -67,6 +73,8 @@ export function loadSettings(raw: unknown): PluginSettings {
         : DEFAULT_PROMPT,
     maxLength: asNumber(source.maxLength, DEFAULT_SETTINGS.maxLength, 4, 120),
     debounceMs: asNumber(source.debounceMs, DEFAULT_SETTINGS.debounceMs, 0, 600000),
+    quietMs: asNumber(source.quietMs, DEFAULT_SETTINGS.quietMs, 0, 600000),
+    deferFirstTitle: source.deferFirstTitle !== false,
     historyMessages: asNumber(source.historyMessages, DEFAULT_SETTINGS.historyMessages, 1, 60),
     exclusions: {
       sessionIds: asStringArray(exclusions.sessionIds),

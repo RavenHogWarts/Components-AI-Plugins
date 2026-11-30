@@ -150,6 +150,15 @@ export function LiveSessionTitleSettingsView(props: LiveSessionTitleViewProps) {
             </Button>
           </SettingItem.Control>
         </SettingItem>
+        <SettingSelect
+          label="首轮标题"
+          description="内置 auto-session-title 会在首轮结束后生成首个标题；选「交给内置」可避免首轮两个插件同时写入同一会话文件（内置未启用时仍由本插件生成）"
+          value={settings.deferFirstTitle ? 'builtin' : 'self'}
+          onChange={(event) => apply({ deferFirstTitle: event.currentTarget.value === 'builtin' })}
+        >
+          <option value="builtin">交给内置 auto-session-title（推荐）</option>
+          <option value="self">由本插件生成</option>
+        </SettingSelect>
         <SettingText
           label="标题最大长度（字）"
           description="超出长度的标题会被截断"
@@ -168,6 +177,16 @@ export function LiveSessionTitleSettingsView(props: LiveSessionTitleViewProps) {
           step={500}
           value={settings.debounceMs}
           onBlur={(event) => apply({ debounceMs: Number(event.currentTarget.value) })}
+        />
+        <SettingText
+          label="回合结束后静默时间（毫秒）"
+          description="回合结束后至少等待多久才写回标题，避开应用自身保存与内置标题写入同一会话文件"
+          type="number"
+          min={0}
+          max={600000}
+          step={500}
+          value={settings.quietMs}
+          onBlur={(event) => apply({ quietMs: Number(event.currentTarget.value) })}
         />
         <SettingText
           label="参考消息条数"
