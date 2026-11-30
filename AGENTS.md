@@ -64,7 +64,7 @@ GitHub Actions 的 `release.yml` 工作流（触发条件 `push: tags: ['*-v*']`
 }
 ```
 
-**更新地址**：本仓库插件的 `extensions["xdb-ai"].updateUrl` 统一指向仓库地址，`plugin-updater` 插件据此在 AI 设置的插件列表里提供「检查/更新」按钮：GitHub 仓库地址 → 从 Releases 资产 `<name>-v<version>.zip` 取最高版本；其他 URL → 视为版本清单 JSON `{ version, url, notes?, name? }`。更新只覆盖包内文件（不动 `data.json`），完成后自动重载；包内清单缺少 `updateUrl` 时沿用本地已声明的值。应用本身没有该扩展点，按钮是 DOM 注入（按行标题匹配、MutationObserver 跟随重渲染）。
+**更新地址**：本仓库插件的 `extensions["xdb-ai"].updateUrl` 统一指向仓库地址，`ravenhogwarts-plugin-updater`（RavenHogWarts 插件更新器，非官方）据此在 AI 设置的插件列表里提供「检查/更新」按钮：GitHub 仓库地址 → 从 Releases 资产 `<name>-v<version>.zip` 取最高版本；其他 URL → 视为版本清单 JSON `{ version, url, notes?, name? }`。更新只覆盖包内文件（不动 `data.json`），完成后自动重载；包内清单缺少 `updateUrl` 时沿用本地已声明的值。应用本身没有该扩展点，按钮是 DOM 注入（按行标题匹配、MutationObserver 跟随重渲染）。
 
 ### 入口骨架（src/main.ts）
 
@@ -171,7 +171,7 @@ order：官方项 conversation-agent=-1000、conversation-usage=1000；自己取
 - [ ] `typecheck` 零错误；`deploy` 成功
 - [ ] `release` 本地运行成功，且 zip 内容与部署产物一致（含可选 `styles.css`/`assets/`）；实际发版走「推送 + 打 tag，CI 自动发布」（见 §2 发版流程）
 - [ ] `pnpm docs:readme` 运行，README 插件列表已更新并提交（新插件/版本变更后必做；`release`/`new` 不会自动调用它）
-- [ ] 应用内：启用后 `loaded` 且 `errors: []`
+- [ ] 应用内：启用后 `loaded` 且 `errors: []`；插件列表行出现 RavenHogWarts 插件更新器注入的「检查更新」按钮
 - [ ] 核心功能实际触发一次（不要只看加载状态）
 - [ ] 禁用 → 自有注册（footer 项/订阅/定时器）确实释放
 - [ ] 重新启用/重载 → 功能恢复，无孤儿 DOM

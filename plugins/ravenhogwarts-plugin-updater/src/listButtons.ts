@@ -1,5 +1,5 @@
 import type { PluginInfo } from '@obsidian-components/ai-api';
-import { displayNameOf, isUpdatable } from './manifest';
+import { BRAND, displayNameOf, isUpdatable } from './manifest';
 import { ICONS } from './icons';
 import type { Entry, UpdateStore } from './store';
 
@@ -100,7 +100,7 @@ export class ListButtons {
     if (!button) return;
     const state = entry?.state ?? 'idle';
     const spec = SPECS[state];
-    const label = labelFor(displayNameOf(info), info.manifest.version ?? '0.0.0', entry);
+    const label = `${labelFor(displayNameOf(info), info.manifest.version ?? '0.0.0', entry)} · ${BRAND}`;
     button.innerHTML = spec.icon;
     button.disabled = spec.busy;
     button.title = label;
@@ -135,6 +135,8 @@ export class ListButtons {
     button.setAttribute('data-size', 'xs');
     button.setAttribute('data-slot', 'icon-button');
     button.setAttribute('data-variant', 'ghost');
+    // 列表里只有图标，署名放进提示，与其他按钮区分开
+    button.title = `${BRAND}（非官方）`;
     button.addEventListener('click', (event) => {
       // 列表行自身可能绑定点击（展开设置），阻止冒泡，且每次按名字重新解析以免闭包持有过期清单
       event.preventDefault();

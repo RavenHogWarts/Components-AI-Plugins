@@ -4,6 +4,9 @@ import type { PluginInfo } from '@obsidian-components/ai-api';
 const PLATFORM_KEY = 'xdb-ai';
 const DISPLAY_KEY = 'io.github.vran-dev.xdb';
 
+/** 非官方插件的署名，出现在按钮提示、设置页与确认弹窗，避免被误认为应用内置功能。 */
+export const BRAND = 'RavenHogWarts 插件更新器';
+
 export function displayNameOf(info: PluginInfo): string {
   const platform = info.manifest.extensions as Record<string, Record<string, unknown> | undefined> | undefined;
   const displayName = platform?.[DISPLAY_KEY]?.displayName;

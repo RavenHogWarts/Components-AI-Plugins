@@ -45,7 +45,7 @@ export class PackageInstaller {
     const response = await this.http.request({
       url,
       method: 'GET',
-      headers: { 'User-Agent': 'xdb-ai-plugin-updater' },
+      headers: { 'User-Agent': 'RavenHogWarts-plugin-updater' },
       signal,
     });
     if (response.status !== 200) throw new Error(`下载失败（HTTP ${response.status}）`);

@@ -29,7 +29,7 @@ interface ManifestFile {
 }
 
 const GITHUB_REPO = /^https?:\/\/(?:www\.)?github\.com\/([^/]+)\/([^/?#]+?)(?:\.git)?\/?(?:[?#].*)?$/i;
-const USER_AGENT = 'xdb-ai-plugin-updater';
+const USER_AGENT = 'RavenHogWarts-plugin-updater';
 
 /** 同一仓库的发布列表在一个检查周期内只请求一次（GitHub 匿名 API 每小时 60 次）。 */
 export type ReleaseCache = Map<string, Promise<readonly GithubRelease[]>>;

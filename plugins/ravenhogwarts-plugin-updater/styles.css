@@ -80,3 +80,9 @@
   justify-content: flex-end;
   flex-wrap: wrap;
 }
+
+.xdb--PUModalFooter {
+  margin-top: 12px;
+  font-size: var(--font-ui-smaller);
+  color: var(--text-faint);
+}

@@ -300,7 +300,7 @@ importers:
         specifier: ^5.9.3
         version: 5.9.3
 
-  plugins/plugin-updater:
+  plugins/ravenhogwarts-plugin-updater:
     dependencies:
       fflate:
         specifier: ^0.8.3

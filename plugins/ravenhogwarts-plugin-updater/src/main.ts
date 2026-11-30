@@ -4,7 +4,7 @@ import { createElement } from 'react';
 import { createReactView, mountSettingsView } from 'ai-plugin-kit';
 import { PackageInstaller } from './installer';
 import { ListButtons } from './listButtons';
-import { currentVersionOf, displayNameOf, errorMessage, isUpdatable } from './manifest';
+import { BRAND, currentVersionOf, displayNameOf, errorMessage, isUpdatable } from './manifest';
 import { PluginUpdaterSettings, type SettingsInput } from './settings';
 import { compareVersions } from './semver';
 import { UpdateSource, type ReleaseCache } from './source';
@@ -130,15 +130,16 @@ export default class PluginUpdaterPlugin extends Plugin {
           title: `更新 ${display}`,
           body: `${currentVersionOf(info)} → ${entry.latest}${notes}`,
           confirmLabel: '更新',
+          footer: `由 ${BRAND} 提供（非官方）`,
         });
         if (accepted && !this.api.signal.aborted) await this.update(info, entry);
         break;
       }
       case 'up-to-date':
-        this.ui.toast(`${display} 已是最新版本（v${entry.latest}）`);
+        this.ui.toast(`${BRAND}：${display} 已是最新版本（v${entry.latest}）`);
         break;
       case 'error':
-        this.ui.toast(`${display}：${entry.message}`, 'error');
+        this.ui.toast(`${BRAND}：${display}：${entry.message}`, 'error');
         break;
       default:
         break;
@@ -157,12 +158,12 @@ export default class PluginUpdaterPlugin extends Plugin {
       // 自更新：reload 已结束本次加载，后续状态由新实例负责，不得再触碰旧 store/DOM
       if (this.api.signal.aborted) return;
       this.store.set(name, { state: 'up-to-date', latest: entry.latest, checkedAt: Date.now() });
-      this.ui.toast(`${displayNameOf(info)} 已更新到 v${entry.latest}`, 'success');
+      this.ui.toast(`${BRAND}：${displayNameOf(info)} 已更新到 v${entry.latest}`, 'success');
     } catch (error) {
       if (this.api.signal.aborted) return;
       const message = errorMessage(error);
       this.store.set(name, { state: 'error', message: `更新失败：${message}` });
-      this.ui.toast(`${displayNameOf(info)} 更新失败：${message}`, 'error');
+      this.ui.toast(`${BRAND}：${displayNameOf(info)} 更新失败：${message}`, 'error');
     }
   }
 }

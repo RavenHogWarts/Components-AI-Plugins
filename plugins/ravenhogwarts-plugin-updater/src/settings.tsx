@@ -1,7 +1,7 @@
 import { createElement as h, useSyncExternalStore, type ReactNode } from 'react';
 import type { PluginInfo } from '@obsidian-components/ai-api';
 import { Button, SettingItem, SettingsSection } from 'ai-plugin-kit';
-import { currentVersionOf, displayNameOf } from './manifest';
+import { BRAND, currentVersionOf, displayNameOf } from './manifest';
 import type { Entry, UpdateStore } from './store';
 
 export type SettingsInput = {
@@ -79,14 +79,18 @@ export function PluginUpdaterSettings(input: SettingsInput): ReactNode {
     ? `上次检查：${new Date(snapshot.checkedAt).toLocaleTimeString()}`
     : '尚未检查';
   return h(SettingsSection, {
-    header: '插件更新',
+    header: BRAND,
     children: [
       h(
         SettingItem,
         { key: 'check-all', size: 'sm' },
         h(
           SettingItem.Label,
-          { key: 'label', description: `为声明了更新地址的插件检查新版本。${lastChecked}`, children: '检查更新' },
+          {
+            key: 'label',
+            description: `非官方插件。只管理 plugin.json 里声明了 extensions['xdb-ai'].updateUrl 的插件；更新只覆盖包内文件，不动 data.json。${lastChecked}`,
+            children: '检查更新',
+          },
         ),
         h(
           SettingItem.Control,

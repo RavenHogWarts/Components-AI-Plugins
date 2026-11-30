@@ -4,6 +4,8 @@ export interface ConfirmOptions {
   readonly title: string;
   readonly body?: string;
   readonly confirmLabel?: string;
+  /** 弹窗底部的来源署名 */
+  readonly footer?: string;
 }
 
 /** 轻量反馈界面：全部 Portal 到 body 并 fixed 定位，避免被设置面板裁切；destroy 时一并移除。 */
@@ -74,6 +76,12 @@ export function createUi(): Ui {
         const confirm = makeButton(options.confirmLabel ?? '确定', 'solid');
         actions.append(cancel, confirm);
         modal.appendChild(actions);
+        if (options.footer) {
+          const footer = doc.createElement('div');
+          footer.className = 'xdb--PUModalFooter';
+          footer.textContent = options.footer;
+          modal.appendChild(footer);
+        }
         backdrop.appendChild(modal);
 
         let settled = false;
