@@ -1,0 +1,82 @@
+/* 插件更新：注入按钮的旋转态、新版本角标、toast 与确认弹窗。颜色一律用主题变量。 */
+
+.xdb--PUSpin {
+  animation: xdb--PUSpin 1s linear infinite;
+}
+
+@keyframes xdb--PUSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.xdb--PUChip {
+  font-variant-numeric: tabular-nums;
+}
+
+.xdb--PUToast {
+  position: fixed;
+  left: 50%;
+  bottom: 48px;
+  transform: translateX(-50%);
+  z-index: 2147483000;
+  max-width: min(520px, calc(100vw - 32px));
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: var(--background-secondary);
+  color: var(--text-normal);
+  border: 1px solid var(--background-modifier-border);
+  box-shadow: var(--shadow-s);
+  font-size: var(--font-ui-small);
+  white-space: pre-wrap;
+  pointer-events: none;
+}
+
+.xdb--PUToast[data-kind='success'] {
+  border-color: var(--color-green);
+}
+
+.xdb--PUToast[data-kind='error'] {
+  border-color: var(--color-red);
+}
+
+/* 确认弹窗：Portal 到 body + fixed，避免被设置面板裁切 */
+.xdb--PUModalBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  background: var(--background-modifier-cover);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.xdb--PUModal {
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 10px;
+  padding: 16px;
+  width: min(440px, calc(100vw - 32px));
+  box-shadow: var(--shadow-l);
+}
+
+.xdb--PUModalTitle {
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+.xdb--PUModalBody {
+  color: var(--text-muted);
+  margin-bottom: 16px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  max-height: 40vh;
+  overflow-y: auto;
+}
+
+.xdb--PUModalActions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
