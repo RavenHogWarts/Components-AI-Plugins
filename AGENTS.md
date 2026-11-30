@@ -165,6 +165,7 @@ order：官方项 conversation-agent=-1000、conversation-usage=1000；自己取
 8. **Windows/PowerShell 写文件**：必须 `[IO.File]::WriteAllText(绝对路径, 内容, [Text.UTF8Encoding]::new($false))`。相对路径在 .NET API 下相对进程目录而非 PowerShell 当前目录；含中文的 here-string 用单引号 `@' '@`；双引号字符串里 `` `n ``/`${}` 会被插值损坏。git commit 中文请用 `-F <UTF-8 文件>`。
 9. **插件数据**：`this.api.readData()/writeData()`（data.json）；外部管理用 `pluginManager.readData/writeData(name)` + `reload(name)`。
 10. **改设置立即生效**：设置保存在视图层即时 `store.update`，运行逻辑用 getter 读取当前值；不要只在加载时读一次。
+11. **EPERM rename 是并发读取撞车**：应用 `files.process` 用「写 `.ca-<uuid>` 临时文件 + rename」原子写且无重试；Windows 下 rename 瞬间只要有人 `readText` 同一文件（`getById` 即触发）就抛 `EPERM: operation not permitted, rename …session.json.ca-… -> …session.json`。回合结束时读取最密集，写 session 一律：避开回合结束窗口、用 `fileApi.process` 而非 read+write、对 EPERM/EBUSY 退避重试（kit `withFsRetry`）。根因与上游建议见 `docs/upstream/issue-files-process-eperm.md`。
 
 ## 7. 验证清单（每个插件发布前）
 
