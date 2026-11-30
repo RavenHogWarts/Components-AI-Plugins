@@ -131,11 +131,11 @@ Conventional Commits（`feat` / `fix` / `chore` / `docs` / `build` / `refactor`�
 
 [![下载 dev-hot-reload-v0.1.0.zip](https://img.shields.io/github/v/release/RavenHogWarts/Components-AI-Plugins?filter=dev-hot-reload-v*&label=%E4%B8%8B%E8%BD%BD)](https://github.com/RavenHogWarts/Components-AI-Plugins/releases/download/dev-hot-reload-v0.1.0/dev-hot-reload-v0.1.0.zip)
 
-### live-session-title（v0.2.2）
+### live-session-title（v0.3.0）
 
 根据对话最新内容持续更新会话标题；支持按会话 ID、标题正则、Agent 名单排除，可配置标题模型与提示词。
 
-[![下载 live-session-title-v0.2.2.zip](https://img.shields.io/github/v/release/RavenHogWarts/Components-AI-Plugins?filter=live-session-title-v*&label=%E4%B8%8B%E8%BD%BD)](https://github.com/RavenHogWarts/Components-AI-Plugins/releases/download/live-session-title-v0.2.2/live-session-title-v0.2.2.zip)
+[![下载 live-session-title-v0.3.0.zip](https://img.shields.io/github/v/release/RavenHogWarts/Components-AI-Plugins?filter=live-session-title-v*&label=%E4%B8%8B%E8%BD%BD)](https://github.com/RavenHogWarts/Components-AI-Plugins/releases/download/live-session-title-v0.3.0/live-session-title-v0.3.0.zip)
 
 ### session-toc（v0.1.2）
 
@@ -149,11 +149,11 @@ Conventional Commits（`feat` / `fix` / `chore` / `docs` / `build` / `refactor`�
 
 [![下载 turn-loading-style-v0.2.2.zip](https://img.shields.io/github/v/release/RavenHogWarts/Components-AI-Plugins?filter=turn-loading-style-v*&label=%E4%B8%8B%E8%BD%BD)](https://github.com/RavenHogWarts/Components-AI-Plugins/releases/download/turn-loading-style-v0.2.2/turn-loading-style-v0.2.2.zip)
 
-### workspace-management（v0.3.1）
+### workspace-management（v0.3.2）
 
 在会话列表中为已添加的工作区提供删除按钮（默认工作区除外），删除时可选择是否连同会话一起删除。
 
-[![下载 workspace-management-v0.3.1.zip](https://img.shields.io/github/v/release/RavenHogWarts/Components-AI-Plugins?filter=workspace-management-v*&label=%E4%B8%8B%E8%BD%BD)](https://github.com/RavenHogWarts/Components-AI-Plugins/releases/download/workspace-management-v0.3.1/workspace-management-v0.3.1.zip)
+[![下载 workspace-management-v0.3.2.zip](https://img.shields.io/github/v/release/RavenHogWarts/Components-AI-Plugins?filter=workspace-management-v*&label=%E4%B8%8B%E8%BD%BD)](https://github.com/RavenHogWarts/Components-AI-Plugins/releases/download/workspace-management-v0.3.2/workspace-management-v0.3.2.zip)
 
 <!-- PLUGIN-LIST:END -->
 

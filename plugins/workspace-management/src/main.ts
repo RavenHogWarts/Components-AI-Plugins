@@ -1,4 +1,6 @@
 import { Plugin } from '@obsidian-components/ai-api';
+// 深路径引入：kit 入口会连带 React 打进产物（10KB → 230KB），本插件无 UI 不需要
+import { abortableDelay, withFsRetry } from 'ai-plugin-kit/src/fsRetry';
 
 /**
  * workspaceManager / WorkspaceFileApi / SessionManager / AppDataManager 未收录于
@@ -63,6 +65,13 @@ interface EventBusApi {
  * 故保持与应用一致是唯一正确行为。
  */
 const CONFIG_PATH = '.obsidian/plugins/components/workspace.json';
+/**
+ * 启动后延迟再合并无主会话：应用启动期正批量读取/写入 session.json
+ * （sessionManager.load、会话列表、内置标题），此时并发 rename 同一文件在 Windows 下会 EPERM。
+ */
+const ORPHAN_MIGRATE_DELAY_MS = 3000;
+/** 连续改写多个会话文件之间的间隔，避免形成写入风暴 */
+const ORPHAN_WRITE_GAP_MS = 200;
 /** 被删除工作区会话的归组标识（虚拟分组，不写入 workspace.json）。 */
 const REMOVED_ID = 'xdb-removed-workspaces';
 const REMOVED_LABEL = '已删除工作区';
@@ -95,6 +104,7 @@ export default class WorkspaceManagementPlugin extends Plugin {
   private observer: MutationObserver | null = null;
   private releaseWorkspace: (() => void) | undefined;
   private draggedSessionId: string | null = null;
+  private migrateTimer: ReturnType<typeof setTimeout> | null = null;
 
   /**
    * 会话目录（相对 Vault 根）。不缓存：每次由 appDataManager 按当前 AI 基础目录配置解析，
@@ -123,11 +133,20 @@ export default class WorkspaceManagementPlugin extends Plugin {
     this.releaseWorkspace = wm.on('workspace.changed', () => this.scan());
 
     this.scan();
-    // 合并历史遗留的无主会话到虚拟分组（幂等：无主会话存在时才写文件）。
-    void this.migrateOrphans();
+  }
+
+  /** 启动完成后错峰执行无主会话合并（见 ORPHAN_MIGRATE_DELAY_MS） */
+  onApplicationReady(): void {
+    if (!this.sm) return;
+    this.migrateTimer = setTimeout(() => {
+      this.migrateTimer = null;
+      void this.migrateOrphans();
+    }, ORPHAN_MIGRATE_DELAY_MS);
   }
 
   async onDisposing(): Promise<void> {
+    if (this.migrateTimer != null) clearTimeout(this.migrateTimer);
+    this.migrateTimer = null;
     this.observer?.disconnect();
     this.observer = null;
     this.releaseWorkspace?.();
@@ -374,28 +393,37 @@ export default class WorkspaceManagementPlugin extends Plugin {
         const wid = s.workspaceId;
         return !!wid && wid !== 'vault' && wid !== REMOVED_ID && !registered.has(wid);
       });
-      for (const session of orphans) await this.setSessionWorkspace(session.id, REMOVED_ID);
+      for (const session of orphans) {
+        if (this.api.signal.aborted) break;
+        await this.setSessionWorkspace(session.id, REMOVED_ID);
+        await abortableDelay(ORPHAN_WRITE_GAP_MS, this.api.signal);
+      }
     } catch (error) {
-      console.error('[workspace-management] 合并无主会话失败', error);
+      if (!this.api.signal.aborted) {
+        console.error('[workspace-management] 合并无主会话失败', error);
+      }
     }
   }
 
   /**
    * 直接改写会话记录里的 workspaceId（应用禁止通过 Session.update 修改，但会侦测本文件的变更并重新分组）。
-   * 记录缺失时静默跳过。
+   * 用 process 在同一把路径锁内完成「读-改-写」：应用随时可能保存 title/status 到同一文件，
+   * 分开的 readText + write 会把中间的应用写入覆盖掉。记录缺失时静默跳过。
+   * 瞬时文件错误（Windows 并发 rename 的 EPERM/EBUSY）按退避重试。
    */
   private async setSessionWorkspace(sessionId: string, workspaceId: string): Promise<void> {
     const file = `${this.sessionsRel}/${sessionId}/session.json`;
-    let text: string;
-    try {
-      text = await this.fa.readText(file);
-    } catch {
-      return;
-    }
-    const data = JSON.parse(text) as { workspaceId?: string; [key: string]: unknown };
-    if (data.workspaceId === workspaceId) return;
-    data.workspaceId = workspaceId;
-    await this.fa.write(file, JSON.stringify(data, null, 2));
+    await withFsRetry(
+      () =>
+        this.fa.process(file, (current) => {
+          if (current === undefined) return undefined;
+          const data = JSON.parse(current) as { workspaceId?: string; [key: string]: unknown };
+          if (data.workspaceId === workspaceId) return undefined;
+          data.workspaceId = workspaceId;
+          return JSON.stringify(data, null, 2);
+        }),
+      { signal: this.api.signal },
+    );
   }
 
   /**
