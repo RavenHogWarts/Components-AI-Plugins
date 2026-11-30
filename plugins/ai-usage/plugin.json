@@ -4,7 +4,9 @@
   "description": "监控已配置模型的用量（GLM/DeepSeek/Codex CLI/GitHub Copilot），支持正向/逆向显示与按模型开关",
   "version": "0.4.0",
   "extensions": {
-    "xdb-ai": {},
+    "xdb-ai": {
+      "updateUrl": "https://github.com/RavenHogWarts/Components-AI-Plugins"
+    },
     "io.github.vran-dev.xdb": {
       "displayName": "AI 用量监控",
       "platforms": ["all"]

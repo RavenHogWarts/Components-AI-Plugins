@@ -70,7 +70,7 @@ zip 内含（与 `<VAULT_ROOT>/.agents/plugins/<name>/` 一一对应）：
 ## 插件工程约定
 
 - 入口 `src/main.ts`，`export default class extends Plugin`；`static inject` 声明必需服务。
-- 清单 `plugin.json`：`name`（kebab-case，稳定标识）+ `version` + `extensions`（`displayName`、`platforms`）。
+- 清单 `plugin.json`：`name`（kebab-case，稳定标识）+ `version` + `extensions`（`displayName`、`platforms`，以及 `extensions["xdb-ai"].updateUrl` 更新地址，供 `plugin-updater` 使用）。
 - 构建产物 `dist/xdb-ai/main.js`；`@obsidian-components/ai-api` 保持 external，其余依赖（含 React）打包。
 - 设置界面：`mountSettingsView(api, Form, getInput)` + kit 设置组件，改动即时生效。
 - 生命周期：`onResolving` 初始化（await readData 等），`onDisposing` 释放自有订阅/定时器。
@@ -136,6 +136,12 @@ Conventional Commits（`feat` / `fix` / `chore` / `docs` / `build` / `refactor`�
 根据对话最新内容持续更新会话标题；支持按会话 ID、标题正则、Agent 名单排除，可配置标题模型与提示词。
 
 [![下载 live-session-title-v0.3.1.zip](https://img.shields.io/github/v/release/RavenHogWarts/Components-AI-Plugins?filter=live-session-title-v*&label=%E4%B8%8B%E8%BD%BD)](https://github.com/RavenHogWarts/Components-AI-Plugins/releases/download/live-session-title-v0.3.1/live-session-title-v0.3.1.zip)
+
+### plugin-updater（v0.1.0）
+
+在 AI 设置的插件列表中为声明了更新地址（extensions['xdb-ai'].updateUrl）的插件提供检查/更新按钮：从 GitHub Releases 或版本清单获取新版本，下载覆盖后自动重载。
+
+[![下载 plugin-updater-v0.1.0.zip](https://img.shields.io/github/v/release/RavenHogWarts/Components-AI-Plugins?filter=plugin-updater-v*&label=%E4%B8%8B%E8%BD%BD)](https://github.com/RavenHogWarts/Components-AI-Plugins/releases/download/plugin-updater-v0.1.0/plugin-updater-v0.1.0.zip)
 
 ### session-toc（v0.1.2）
 

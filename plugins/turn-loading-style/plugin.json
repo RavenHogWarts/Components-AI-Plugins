@@ -4,7 +4,9 @@
   "description": "自定义对话处理中的加载动画与提示文字",
   "version": "0.2.2",
   "extensions": {
-    "xdb-ai": {},
+    "xdb-ai": {
+      "updateUrl": "https://github.com/RavenHogWarts/Components-AI-Plugins"
+    },
     "io.github.vran-dev.xdb": {
       "displayName": "加载指示器",
       "platforms": ["all"]

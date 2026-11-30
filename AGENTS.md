@@ -57,9 +57,14 @@ GitHub Actions 的 `release.yml` 工作流（触发条件 `push: tags: ['*-v*']`
   "name": "my-plugin",
   "description": "……",
   "version": "0.1.0",
-  "extensions": { "xdb-ai": {}, "io.github.vran-dev.xdb": { "displayName": "显示名", "platforms": ["all"] } }
+  "extensions": {
+    "xdb-ai": { "updateUrl": "https://github.com/RavenHogWarts/Components-AI-Plugins" },
+    "io.github.vran-dev.xdb": { "displayName": "显示名", "platforms": ["all"] }
+  }
 }
 ```
+
+**更新地址**：本仓库插件的 `extensions["xdb-ai"].updateUrl` 统一指向仓库地址，`plugin-updater` 插件据此在 AI 设置的插件列表里提供「检查/更新」按钮：GitHub 仓库地址 → 从 Releases 资产 `<name>-v<version>.zip` 取最高版本；其他 URL → 视为版本清单 JSON `{ version, url, notes?, name? }`。更新只覆盖包内文件（不动 `data.json`），完成后自动重载；包内清单缺少 `updateUrl` 时沿用本地已声明的值。应用本身没有该扩展点，按钮是 DOM 注入（按行标题匹配、MutationObserver 跟随重渲染）。
 
 ### 入口骨架（src/main.ts）
 
