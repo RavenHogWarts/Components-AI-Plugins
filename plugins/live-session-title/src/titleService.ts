@@ -29,10 +29,11 @@ function hasTitle(data: { title?: string }): boolean {
 
 /**
  * 监听事件总线的 session.updated，按会话防抖后：
- * 校验空闲 / 排除规则 / 首轮让位 / 内容游标前进 → 调模型生成标题 → 等静默窗口 → session.update 写回。
+ * 校验空闲 / 排除规则 / 首轮让位 / 本运行期有回合结束 / 内容游标前进 → 调模型生成标题 → 等静默窗口 → session.update 写回。
  *
  * 防循环：以转写游标（transcript.cursor）判重——我们自己写入标题虽然也会触发
- * session.updated，但游标未前进，直接跳过。
+ * session.updated，但游标未前进，直接跳过。判重表不持久化：跨重启后靠「是否观察到回合结束」把关，
+ * 打开旧会话不会触发重写。
  *
  * 与内置 auto-session-title 共存：内置只在首轮（标题为空）于 turn.completed 后写一次；
  * 本插件默认跳过无标题会话，只在后续轮次更新，避免首轮两个插件同时 rename 同一 session.json。
@@ -98,6 +99,9 @@ export class TitleService {
       // 只在空闲（当前轮次已结束）时更新，避免生成中途反复触发
       if (session.status !== 'idle') return;
       if (isExcluded(session.data, settings)) return;
+      // 只更新本插件运行期内观察到回合结束的会话：打开/切换旧会话同样会广播 session.updated，
+      // 不区分的话会在打开时凭空重写标题，并与应用的加载读取撞车（EPERM）。新回合结束后自然放行。
+      if (!this.turnEndedAt.has(sessionId)) return;
       // 首轮让位：内置标题插件会在 turn.completed 后写入首个标题；内置未启用时仍由本插件兜底
       if (settings.deferFirstTitle && !hasTitle(session.data) && this.deps.isBuiltinTitleEnabled()) return;
 

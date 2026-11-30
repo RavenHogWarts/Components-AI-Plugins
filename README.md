@@ -131,11 +131,11 @@ Conventional Commits（`feat` / `fix` / `chore` / `docs` / `build` / `refactor`�
 
 [![下载 dev-hot-reload-v0.1.0.zip](https://img.shields.io/github/v/release/RavenHogWarts/Components-AI-Plugins?filter=dev-hot-reload-v*&label=%E4%B8%8B%E8%BD%BD)](https://github.com/RavenHogWarts/Components-AI-Plugins/releases/download/dev-hot-reload-v0.1.0/dev-hot-reload-v0.1.0.zip)
 
-### live-session-title（v0.3.0）
+### live-session-title（v0.3.1）
 
 根据对话最新内容持续更新会话标题；支持按会话 ID、标题正则、Agent 名单排除，可配置标题模型与提示词。
 
-[![下载 live-session-title-v0.3.0.zip](https://img.shields.io/github/v/release/RavenHogWarts/Components-AI-Plugins?filter=live-session-title-v*&label=%E4%B8%8B%E8%BD%BD)](https://github.com/RavenHogWarts/Components-AI-Plugins/releases/download/live-session-title-v0.3.0/live-session-title-v0.3.0.zip)
+[![下载 live-session-title-v0.3.1.zip](https://img.shields.io/github/v/release/RavenHogWarts/Components-AI-Plugins?filter=live-session-title-v*&label=%E4%B8%8B%E8%BD%BD)](https://github.com/RavenHogWarts/Components-AI-Plugins/releases/download/live-session-title-v0.3.1/live-session-title-v0.3.1.zip)
 
 ### session-toc（v0.1.2）
 
