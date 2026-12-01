@@ -3,10 +3,27 @@
   "name": "dev-hot-reload",
   "description": "开发工具：部署文件变化时自动重载对应插件，deploy 即时生效",
   "version": "0.1.0",
+  "license": "MIT",
+  "author": {
+    "name": "RavenHogWarts",
+    "url": "https://github.com/RavenHogWarts"
+  },
+  "homepage": "https://github.com/RavenHogWarts/Components-AI-Plugins/tree/main/plugins/dev-hot-reload",
+  "repository": "https://github.com/RavenHogWarts/Components-AI-Plugins",
+  "keywords": [
+    "developer-tools",
+    "hot-reload",
+    "watch"
+  ],
   "extensions": {
     "xdb-ai": {
       "updateUrl": "https://github.com/RavenHogWarts/Components-AI-Plugins"
     },
-    "io.github.vran-dev.xdb": { "displayName": "热重载（开发工具）", "platforms": ["desktop"] }
+    "io.github.vran-dev.xdb": {
+      "displayName": "热重载（开发工具）",
+      "platforms": [
+        "desktop"
+      ]
+    }
   }
 }

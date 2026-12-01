@@ -2,6 +2,21 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build, context } from 'esbuild';
 import { deployPlugin } from './deploy-lib.mjs';
+import { writeThirdPartyLicenses } from './third-party-notices.mjs';
+
+/**
+ * 写出第三方许可清单。它是合规附带物而非构建目标：失败只告警不阻塞，
+ * 缺失会在 release 产物里体现为 zip 内无 THIRD-PARTY-LICENSES.txt。
+ */
+function writeLicenses(pluginDir, metafile) {
+  try {
+    const names = writeThirdPartyLicenses(pluginDir, metafile);
+    if (names.length) console.log(`[build] 第三方许可清单: ${names.join(', ')}`);
+    else console.warn('[build] metafile 未解析到任何第三方包，已跳过 THIRD-PARTY-LICENSES.txt');
+  } catch (error) {
+    console.warn(`[build] 第三方许可清单生成失败: ${error.message}`);
+  }
+}
 
 /**
  * 插件统一构建入口。插件目录下的 build.mjs 只需：
@@ -32,13 +47,16 @@ export async function runPluginBuild(metaUrl, overrides = {}) {
     mainFields: ['module', 'main'],
     sourcemap: dev ? 'inline' : false,
     legalComments: dev ? 'eof' : 'none',
+    // 生产构建剥离了许可注释，需用 metafile 反查实际打包的包以生成 THIRD-PARTY-LICENSES.txt
+    metafile: true,
     logLevel: 'info',
     absWorkingDir: pluginDir,
     ...overrides,
   };
 
   if (!watch) {
-    await build(options);
+    const result = await build(options);
+    writeLicenses(pluginDir, result.metafile);
     return;
   }
 
@@ -50,6 +68,7 @@ export async function runPluginBuild(metaUrl, overrides = {}) {
         setup(builder) {
           builder.onEnd(async (result) => {
             if (result.errors.length === 0) {
+              writeLicenses(pluginDir, result.metafile);
               try {
                 await deployPlugin(pluginDir);
               } catch (error) {

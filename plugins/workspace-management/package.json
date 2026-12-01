@@ -2,6 +2,7 @@
   "name": "workspace-management",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "description": "workspace-management 插件",
   "type": "module",
   "scripts": {

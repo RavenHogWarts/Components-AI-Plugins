@@ -2,6 +2,7 @@
   "name": "dev-hot-reload",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "description": "开发工具：部署文件变化时自动重载对应插件，deploy 即时生效",
   "type": "module",
   "scripts": {

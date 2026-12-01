@@ -2,6 +2,7 @@
   "name": "agents-md",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "description": "自动读取仓库根目录的 AGENTS.md 作为项目工作指南，在 Agent 执行仓库任务前注入模型上下文。",
   "type": "module",
   "scripts": {

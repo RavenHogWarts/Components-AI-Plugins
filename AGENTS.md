@@ -6,7 +6,7 @@
 
 ```text
 plugins/<name>/        插件工程（只放业务代码）
-  ├── plugin.json      清单：name + version + extensions(displayName/platforms)
+  ├── plugin.json      清单：name + version + extensions(displayName/platforms) + 开源元数据(license/author/homepage/repository/keywords)
   ├── src/             TypeScript 源码；入口 main.ts，default export Plugin 子类
   └── build.mjs        两行：调用 scripts/build-kit.mjs
 packages/ai-plugin-kit 共享包（设置 UI/存储/弹层/轮询/格式化/视图挂载/工作区指南注入）
@@ -14,6 +14,7 @@ vendor/ai-api/         @obsidian-components/ai-api 类型声明（npm 未发布�
 templates/plugin/      新插件模板
 scripts/               build-kit（统一构建）/ deploy（复制到目标库）/ release（打包 zip）/ new（脚手架）
 docs/                  离线 API 参考：services-overview.md（72 服务）、api/core-types.md、api/services.md
+LICENSE / THIRD-PARTY-NOTICES.md / CONTRIBUTING.md   开源协议（MIT）、第三方与授权范围声明、贡献指南
 ```
 
 - 目标库路径在根目录 `.env`：`VAULT_ROOT=E:\WorkSpace\Obsidian\Scriptorium`
@@ -150,7 +151,7 @@ order：官方项 conversation-agent=-1000、conversation-usage=1000；自己取
 
 1. `@obsidian-components/ai-api` **必须保持 external**（加载器运行时提供同一 Plugin 类）。
 2. 其余依赖（含 React/react-dom/lucide-react）**随插件打包**——加载器不提供。
-3. 统一走 `scripts/build-kit.mjs`：已内置 `mainFields: ['module','main']`（否则 lucide-react 命中 CJS 全量包 ~570KB 无法树摇）、生产无 sourcemap/许可注释。
+3. 统一走 `scripts/build-kit.mjs`：已内置 `mainFields: ['module','main']`（否则 lucide-react 命中 CJS 全量包 ~570KB 无法树摇）、生产无 sourcemap/许可注释；打包依赖的许可全文由 metafile 自动生成为 `dist/xdb-ai/THIRD-PARTY-LICENSES.txt`，连同仓库 `LICENSE` 随 zip/部署产物分发（新增第三方依赖无需手工维护，但引入非宽松许可证的素材须登记到 `THIRD-PARTY-NOTICES.md`）。
 4. 产物体积参考：React 型插件 ≈ 240-260KB。
 
 ## 6. 踩坑录（实战验证过的教训）
@@ -170,7 +171,7 @@ order：官方项 conversation-agent=-1000、conversation-usage=1000；自己取
 ## 7. 验证清单（每个插件发布前）
 
 - [ ] `typecheck` 零错误；`deploy` 成功
-- [ ] `release` 本地运行成功，且 zip 内容与部署产物一致（含可选 `styles.css`/`assets/`）；实际发版走「推送 + 打 tag，CI 自动发布」（见 §2 发版流程）
+- [ ] `release` 本地运行成功，且 zip 内容与部署产物一致（含可选 `styles.css`/`assets/`，以及 `LICENSE` 与 `xdb-ai/THIRD-PARTY-LICENSES.txt`）；实际发版走「推送 + 打 tag，CI 自动发布」（见 §2 发版流程）
 - [ ] `pnpm docs:readme` 运行，README 插件列表已更新并提交（新插件/版本变更后必做；`release`/`new` 不会自动调用它）
 - [ ] 应用内：启用后 `loaded` 且 `errors: []`；插件列表行出现 RavenHogWarts 插件更新器注入的「检查更新」按钮
 - [ ] 核心功能实际触发一次（不要只看加载状态）

@@ -2,6 +2,7 @@
   "name": "ai-plugin-kit",
   "version": "0.2.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "description": "Obsidian Components AI 插件共享工具包：官方风格设置 UI 组件、设置存储、弹层、轮询、构建约定",
   "main": "src/index.ts",

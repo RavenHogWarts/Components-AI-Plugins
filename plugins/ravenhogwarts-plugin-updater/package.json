@@ -2,6 +2,7 @@
   "name": "ravenhogwarts-plugin-updater",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "description": "在 AI 设置的插件列表中为声明了更新地址的本仓库插件提供更新按钮：检查 GitHub Release 新版本，下载并覆盖安装后自动重载",
   "type": "module",
   "scripts": {

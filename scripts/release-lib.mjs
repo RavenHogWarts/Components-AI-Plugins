@@ -6,7 +6,8 @@ import { collectPluginFiles } from './deploy-lib.mjs';
 /**
  * 将一个插件工程打包为分发 zip：<插件目录>/dist/release/<name>-v<version>.zip
  * 内容与部署产物完全一致（collectPluginFiles：plugin.json + xdb-ai/main.js +
- * 可选 xdb-ai/styles.css + 可选 assets/**），无需为带资源的插件（如 turn-loading-style）额外配置。
+ * 可选 xdb-ai/styles.css + 可选 assets/** + LICENSE + xdb-ai/THIRD-PARTY-LICENSES.txt），
+ * 无需为带资源的插件（如 turn-loading-style）额外配置。
  * 返回 zip 绝对路径。
  */
 export async function releasePlugin(pluginDir, { silent = false } = {}) {

@@ -9,6 +9,8 @@ import { findEnvFile, parseEnv } from './env.mjs';
  *   - dist/xdb-ai/main.js（必需，构建产物）
  *   - xdb-ai/styles.css（可选：优先插件根 styles.css，其次构建产物内的）
  *   - assets/**（可选：整目录递归）
+ *   - LICENSE（可选：仓库根 MIT 许可证，分发时附带）
+ *   - xdb-ai/THIRD-PARTY-LICENSES.txt（可选：构建时生成，main.js 内打包依赖的许可全文）
  *
  * 返回 { manifest, files: [{ rel, abs }] }，rel 统一用 "/" 分隔。
  */
@@ -54,6 +56,10 @@ export function collectPluginFiles(pluginDir) {
     };
     walk(assetsDir, 'assets');
   }
+
+  // 许可文件：MIT/ISC 要求随分发附带版权与许可声明，zip 与部署产物都带
+  add('LICENSE', path.join(pluginDir, '..', '..', 'LICENSE'));
+  add('xdb-ai/THIRD-PARTY-LICENSES.txt', path.join(pluginDir, 'dist', 'xdb-ai', 'THIRD-PARTY-LICENSES.txt'));
 
   return { manifest, files };
 }

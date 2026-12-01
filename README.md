@@ -1,6 +1,17 @@
 # Components AI Plugins
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![GitHub Release](https://img.shields.io/github/v/release/RavenHogWarts/Components-AI-Plugins?sort=semver&label=Release)](https://github.com/RavenHogWarts/Components-AI-Plugins/releases)
+
 Obsidian Components AI 插件开发工作区：TypeScript 源码 → esbuild 编译（CJS）→ 部署脚本复制到目标库 `.agents/plugins/`。
+
+> 非官方社区项目，与 Obsidian 及 Obsidian Components（xdb）无关联。
+
+## 安装（使用者）
+
+1. 在 [Releases](https://github.com/RavenHogWarts/Components-AI-Plugins/releases) 下载所需插件的 `<name>-v<version>.zip`（列表见文末「已发布插件」）。
+2. 解压到 Obsidian 库的 `<VAULT_ROOT>/.agents/plugins/`，得到 `.agents/plugins/<name>/{plugin.json, xdb-ai/main.js, …}`。
+3. 在应用的 AI 设置 → 插件中启用。升级：用新 zip 覆盖同名目录后重载，或安装「RavenHogWarts 插件更新器」一键更新。
 
 ## 环境
 
@@ -18,8 +29,11 @@ plugins/<name>/        插件工程（只放业务代码，共享内容在 kit�
 packages/ai-plugin-kit 共享包：设置 UI 体系/设置存储/弹层/轮询存储/格式化/视图挂载
 vendor/ai-api/         @obsidian-components/ai-api 本地类型声明（npm 未发布；运行时由加载器提供，构建保持 external）
 templates/plugin/      新插件模板（pnpm new 使用）
-scripts/               构建与部署：build-kit / deploy / deploy-lib / release / release-lib / env / new
+scripts/               构建与部署：build-kit / deploy / deploy-lib / release / release-lib / third-party-notices / env / new
 docs/                  离线开发参考：services-overview.md（72 服务总览）、api/core-types.md、api/services.md
+LICENSE                MIT 许可证
+THIRD-PARTY-NOTICES.md 不属于 MIT 授权范围的内容与第三方依赖声明
+CONTRIBUTING.md        贡献指南（提交 PR 前必读 AGENTS.md）
 ```
 
 ## 工作流
@@ -53,12 +67,15 @@ zip 内含（与 `<VAULT_ROOT>/.agents/plugins/<name>/` 一一对应）：
 <name>/
   ├── plugin.json
   ├── xdb-ai/main.js
-  ├── xdb-ai/styles.css   （存在才带：优先插件根 styles.css，其次构建产物）
-  └── assets/             （存在才带：整目录递归，如 turn-loading-style 的 anims）
+  ├── xdb-ai/styles.css              （存在才带：优先插件根 styles.css，其次构建产物）
+  ├── xdb-ai/THIRD-PARTY-LICENSES.txt（构建时自动生成：main.js 内打包依赖的许可全文）
+  ├── LICENSE                        （仓库 MIT 许可证，随分发附带）
+  └── assets/                        （存在才带：整目录递归，如 turn-loading-style 的 anims 与素材版权声明）
 ```
 
 - 版本号取自 `plugin.json` 的 `version`，zip 文件名 `<name>-v<version>.zip`；**发版前先改 `plugin.json` 的 `version`**。
 - 分发：解压到目标库 `.agents/plugins/` 后启用；或覆盖已部署目录后重载。带静态资源的插件（如 turn-loading-style）`assets/` 会被自动带上，无需额外配置。
+- 生产构建会剥离许可注释，因此构建时由 esbuild metafile 反查实际打包的依赖（React、lucide-react 等），把许可全文写入 `THIRD-PARTY-LICENSES.txt` 随 zip 分发，无需手工维护。
 
 ### GitHub 发布（每插件一个 Release）
 
@@ -70,7 +87,7 @@ zip 内含（与 `<VAULT_ROOT>/.agents/plugins/<name>/` 一一对应）：
 ## 插件工程约定
 
 - 入口 `src/main.ts`，`export default class extends Plugin`；`static inject` 声明必需服务。
-- 清单 `plugin.json`：`name`（kebab-case，稳定标识）+ `version` + `extensions`（`displayName`、`platforms`，以及 `extensions["xdb-ai"].updateUrl` 更新地址，供 RavenHogWarts 插件更新器 `ravenhogwarts-plugin-updater` 使用）。
+- 清单 `plugin.json`：`name`（kebab-case，稳定标识）+ `version` + `extensions`（`displayName`、`platforms`，以及 `extensions["xdb-ai"].updateUrl` 更新地址，供 RavenHogWarts 插件更新器 `ravenhogwarts-plugin-updater` 使用）；`license`/`author`/`homepage`/`repository`/`keywords` 为 Agent Plugins 规范允许的开源元数据字段。
 - 构建产物 `dist/xdb-ai/main.js`；`@obsidian-components/ai-api` 保持 external，其余依赖（含 React）打包。
 - 设置界面：`mountSettingsView(api, Form, getInput)` + kit 设置组件，改动即时生效。
 - 生命周期：`onResolving` 初始化（await readData 等），`onDisposing` 释放自有订阅/定时器。
@@ -174,3 +191,17 @@ RavenHogWarts 插件更新器（非官方）：在 AI 设置的插件列表中�
 | kit 公共件迁移后两插件回归 | loaded 零错误，功能正常 |
 
 未覆盖：设置界面的视觉外观（类名结构与官方插件一致，由应用全局样式渲染）。
+
+## 参与贡献
+
+见 [CONTRIBUTING.md](CONTRIBUTING.md)。要点：Node ≥ 20 + pnpm ≥ 10；提交前阅读 [AGENTS.md](AGENTS.md)（工程规范、构建铁律、踩坑录）；`pnpm lint` + `pnpm --filter <name> typecheck` 零错误，并在应用内实际触发一次核心功能。提交 Issue 请使用模板；安全问题请勿公开，见 [SECURITY.md](SECURITY.md)。
+
+## 许可证
+
+[MIT](LICENSE) © 2026 RavenHogWarts
+
+以下内容不属于 MIT 授权范围，详见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)：
+
+- `vendor/ai-api/`、`docs/`：Obsidian Components 的类型声明与文档快照，版权归上游作者；
+- `plugins/turn-loading-style/assets/anims/` 内的 Lottie / SVG 动画素材：按各自的许可证使用（wired-outline 系列为 Lottie Simple License，声明随 `assets/NOTICE.txt` 分发）；
+- 分发包内打包的运行时依赖（React、lucide-react、fflate、lottie-web 等）：版权归各自作者，许可全文随 zip 内 `THIRD-PARTY-LICENSES.txt` 附带。

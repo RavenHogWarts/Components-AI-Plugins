@@ -1,0 +1,33 @@
+name: 功能请求 / Feature request
+description: 新插件想法或对现有插件的改进建议
+labels: ["enhancement"]
+body:
+  - type: input
+    id: plugin
+    attributes:
+      label: 相关插件
+      description: 现有插件名；新插件想法填「新插件」
+      placeholder: session-toc / 新插件
+    validations:
+      required: true
+  - type: textarea
+    id: scenario
+    attributes:
+      label: 使用场景
+      description: 你想解决什么问题？目前是怎么变通处理的？
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 期望的方案
+      description: 你希望的行为是怎样的？可选：是否愿意自己提交 PR？
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 提交前确认
+      options:
+        - label: 我已搜索过，没有重复的 Issue
+          required: true

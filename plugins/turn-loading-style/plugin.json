@@ -3,13 +3,28 @@
   "name": "turn-loading-style",
   "description": "自定义对话处理中的加载动画与提示文字",
   "version": "0.2.2",
+  "license": "MIT",
+  "author": {
+    "name": "RavenHogWarts",
+    "url": "https://github.com/RavenHogWarts"
+  },
+  "homepage": "https://github.com/RavenHogWarts/Components-AI-Plugins/tree/main/plugins/turn-loading-style",
+  "repository": "https://github.com/RavenHogWarts/Components-AI-Plugins",
+  "keywords": [
+    "loading",
+    "lottie",
+    "animation",
+    "theme"
+  ],
   "extensions": {
     "xdb-ai": {
       "updateUrl": "https://github.com/RavenHogWarts/Components-AI-Plugins"
     },
     "io.github.vran-dev.xdb": {
       "displayName": "加载指示器",
-      "platforms": ["all"]
+      "platforms": [
+        "all"
+      ]
     }
   }
 }

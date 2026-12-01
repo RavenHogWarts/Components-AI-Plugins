@@ -1,0 +1,44 @@
+name: 缺陷报告 / Bug report
+description: 某个插件行为不符合预期
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈！提交前请先搜索已有 Issue，并确认插件已是最新版本。
+        安全相关问题请勿在此公开，见 [SECURITY.md](https://github.com/RavenHogWarts/Components-AI-Plugins/blob/main/SECURITY.md)。
+  - type: input
+    id: plugin
+    attributes:
+      label: 插件名称
+      description: 如 ai-usage、session-toc
+      placeholder: ai-usage
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 插件版本
+      placeholder: v0.4.0
+    validations:
+      required: true
+  - type: input
+    id: app
+    attributes:
+      label: Obsidian Components 版本 / 操作系统
+      placeholder: 版本号，Windows / macOS / Linux
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: 问题描述
+      description: 发生了什么？期望的行为是什么？请附截图或复现步骤。
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 相关日志
+      description: 开发者工具控制台或应用日志中的报错。请勿粘贴包含 API Key 的内容。
+      render: text

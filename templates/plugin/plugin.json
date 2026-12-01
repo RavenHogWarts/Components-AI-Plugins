@@ -3,13 +3,23 @@
   "name": "@NAME@",
   "description": "@DESCRIPTION@",
   "version": "0.1.0",
+  "license": "MIT",
+  "author": {
+    "name": "RavenHogWarts",
+    "url": "https://github.com/RavenHogWarts"
+  },
+  "homepage": "https://github.com/RavenHogWarts/Components-AI-Plugins/tree/main/plugins/@NAME@",
+  "repository": "https://github.com/RavenHogWarts/Components-AI-Plugins",
+  "keywords": [],
   "extensions": {
     "xdb-ai": {
       "updateUrl": "https://github.com/RavenHogWarts/Components-AI-Plugins"
     },
     "io.github.vran-dev.xdb": {
       "displayName": "@DISPLAY@",
-      "platforms": ["all"]
+      "platforms": [
+        "all"
+      ]
     }
   }
 }

@@ -3,13 +3,27 @@
   "name": "session-toc",
   "description": "在对话窗口侧边提供会话内目录（TOC）：悬浮预览各轮次用户输入内容，点击快速滚动跳转到对应轮次。",
   "version": "0.1.2",
+  "license": "MIT",
+  "author": {
+    "name": "RavenHogWarts",
+    "url": "https://github.com/RavenHogWarts"
+  },
+  "homepage": "https://github.com/RavenHogWarts/Components-AI-Plugins/tree/main/plugins/session-toc",
+  "repository": "https://github.com/RavenHogWarts/Components-AI-Plugins",
+  "keywords": [
+    "toc",
+    "navigation",
+    "session"
+  ],
   "extensions": {
     "xdb-ai": {
       "updateUrl": "https://github.com/RavenHogWarts/Components-AI-Plugins"
     },
     "io.github.vran-dev.xdb": {
       "displayName": "会话目录快速跳转",
-      "platforms": ["all"]
+      "platforms": [
+        "all"
+      ]
     }
   }
 }
