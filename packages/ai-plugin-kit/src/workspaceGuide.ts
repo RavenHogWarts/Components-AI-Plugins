@@ -1,16 +1,24 @@
 import type { FileApi, MessageTransformer, MessageTransform, TurnExecutionContext } from '@obsidian-components/ai-api';
 
+/** 注册目录的最小快照（`workspaceManager.getWorkspaces()` 的元素）；首项为 Vault。 */
+export interface WorkspaceEntry {
+  readonly id: string;
+  readonly path: string;
+}
+
 /**
  * 工作区文件访问的最小契约。
  *
- * `workspaceManager` 服务名未在 ai-api 导出，插件将其注入后按此契约使用；
- * 需要时也可传任意满足同样签名的对象（便于测试）。
+ * 与 `workspaceManager` 服务对齐：新契约通过 `getWorkspaces()` 快照按 ID 找目录，
+ * `getWorkspacePath` 仅作旧契约/自定义实现的回退。
  */
 export interface WorkspaceFileAccess {
+  /** 全部注册目录（含离线目录）；首项为 Vault。 */
+  getWorkspaces?(): readonly WorkspaceEntry[];
   /** 返回注册目录；省略 ID 返回 Vault。未知或失效 ID 会抛错，调用方需回退。 */
-  getWorkspacePath(workspaceId?: string): string;
-  /** 工作区文件 API（支持 Vault 相对路径与平台绝对路径）。 */
-  getWorkspaceFileApi(): FileApi;
+  getWorkspacePath?(workspaceId?: string): string;
+  /** 工作区文件 API（支持 Vault 相对路径与平台绝对路径）；省略 ID 为 Vault。 */
+  getWorkspaceFileApi(workspaceId?: string): FileApi;
 }
 
 /** readMoreHint 回调的输入：用于生成“按需读取更多”的提示。 */
@@ -78,9 +86,26 @@ function resolveTag(tag: WorkspaceGuideTransformerOptions['tag'], filename: stri
   return `${filename} 项目工作指南`;
 }
 
-/** 判断是否 Vault 根目录（相对路径场景）。 */
+/** 判断是否 Vault 根目录：相对写法（''/'.'）或 Vault 绝对地址（`vault:/`）。 */
 function isVaultPath(workspacePath: string): boolean {
-  return workspacePath === '' || workspacePath === '.';
+  return workspacePath === '' || workspacePath === '.' || /^vault:\/?$/i.test(workspacePath);
+}
+
+/**
+ * 解析会话所在工作区目录。
+ *
+ * 优先用 `getWorkspaces()` 快照按 ID 匹配（首项为 Vault，`vault:/`）；
+ * 旧契约/自定义实现退回 `getWorkspacePath`；ID 未注册时回退 Vault，保证指南读取不会因工作区失效而中断。
+ */
+function resolveWorkspacePath(workspace: WorkspaceFileAccess, workspaceId: string | undefined): string {
+  const entries = workspace.getWorkspaces?.() ?? [];
+  const matched = workspaceId === undefined ? entries[0] : entries.find((entry) => entry.id === workspaceId);
+  if (matched) return matched.path;
+  try {
+    return workspace.getWorkspacePath?.(workspaceId) ?? '';
+  } catch {
+    return workspace.getWorkspacePath?.() ?? '';
+  }
 }
 
 /**
@@ -140,6 +165,21 @@ async function readWorkspaceGuide(
 }
 
 /**
+ * 会话配置快照的新旧来源：
+ * 新版 TurnExecutionContext 直接提供 `sessionData`；旧版经 `session.data` 暴露同构数据。
+ */
+interface SessionConfigSource {
+  readonly sessionData?: { readonly workspaceId?: string };
+  readonly session?: { readonly data?: { readonly workspaceId?: string } };
+}
+
+/** 读取会话的 workspaceId；两版契约都没有时返回 undefined（按 Vault 处理）。 */
+function sessionWorkspaceId(context: unknown): string | undefined {
+  const source = context as SessionConfigSource;
+  return source.sessionData?.workspaceId ?? source.session?.data?.workspaceId;
+}
+
+/**
  * 创建“把工作区根目录的指南文件注入模型上下文”的消息转换器。
  *
  * 命中匹配角色消息时：解析会话工作区路径（未知/失效 ID 回退到 Vault 根目录），
@@ -147,6 +187,8 @@ async function readWorkspaceGuide(
  * 可选按行数/字符数截断，并在截断时用 readMoreHint 生成“按需读取更多”提示。
  * 未启用、信号已中止、文件缺失/不可读/为空时不注入。用 messageTransformerManager.register 注册，
  * 卸载时用同一实例 unregister。
+ *
+ * 转换器抛错会终止整条消息创建，因此读取失败只告警并跳过本次注入。
  */
 export function createWorkspaceGuideTransformer(options: WorkspaceGuideTransformerOptions): MessageTransformer {
   const matchRole = options.matchRole ?? 'user';
@@ -156,30 +198,29 @@ export function createWorkspaceGuideTransformer(options: WorkspaceGuideTransform
     intent: options.intent,
     match: (event) => event.payload.message.role === matchRole,
     transform: async (_event: unknown, context: TurnExecutionContext): Promise<MessageTransform | undefined> => {
-      if (options.isEnabled?.() === false || context.signal.aborted) return undefined;
-      const filename = resolveValue(options.filename);
-      const maxChars = options.maxChars != null ? resolveValue(options.maxChars) : undefined;
-      const maxLines = options.maxLines != null ? resolveValue(options.maxLines) : undefined;
-      const sessionData = context.session.data as { workspaceId?: string };
-      let workspacePath: string;
       try {
-        workspacePath = options.workspace.getWorkspacePath(sessionData.workspaceId);
-      } catch {
-        workspacePath = options.workspace.getWorkspacePath();
+        if (options.isEnabled?.() === false || context.signal.aborted) return undefined;
+        const filename = resolveValue(options.filename);
+        const maxChars = options.maxChars != null ? resolveValue(options.maxChars) : undefined;
+        const maxLines = options.maxLines != null ? resolveValue(options.maxLines) : undefined;
+        const workspacePath = resolveWorkspacePath(options.workspace, sessionWorkspaceId(context));
+        // 读取与“读取更多提示”共用同一路径：Vault 用相对路径，注册工作区用绝对路径
+        const toolPath = isVaultPath(workspacePath) ? filename : joinWorkspacePath(workspacePath, filename);
+        const content = await readWorkspaceGuide(
+          options.workspace.getWorkspaceFileApi(),
+          toolPath,
+          filename,
+          maxLines,
+          maxChars,
+          resolveTag(options.tag, filename),
+          options.readMoreHint,
+        );
+        if (!content || context.signal.aborted) return undefined;
+        return { type: position, intent: options.intent, content: [{ type: 'text', text: content }] };
+      } catch (error) {
+        console.warn(`[workspace-guide:${options.id}] 读取指南失败，跳过注入:`, error);
+        return undefined;
       }
-      // 读取与“读取更多提示”共用同一路径：Vault 用相对路径，注册工作区用绝对路径
-      const toolPath = isVaultPath(workspacePath) ? filename : joinWorkspacePath(workspacePath, filename);
-      const content = await readWorkspaceGuide(
-        options.workspace.getWorkspaceFileApi(),
-        toolPath,
-        filename,
-        maxLines,
-        maxChars,
-        resolveTag(options.tag, filename),
-        options.readMoreHint,
-      );
-      if (!content || context.signal.aborted) return undefined;
-      return { type: position, intent: options.intent, content: [{ type: 'text', text: content }] };
     },
   };
 }

@@ -130,11 +130,11 @@ Conventional Commits（`feat` / `fix` / `chore` / `docs` / `build` / `refactor`�
 ## 已发布插件
 
 <!-- PLUGIN-LIST:START -->
-### agents-md（v0.2.1）
+### agents-md（v0.2.2）
 
 自动读取仓库根目录的 AGENTS.md 作为项目工作指南，在 Agent 执行仓库任务前注入模型上下文。
 
-[![下载 agents-md-v0.2.1.zip](https://img.shields.io/github/v/release/RavenHogWarts/Components-AI-Plugins?filter=agents-md-v*&label=%E4%B8%8B%E8%BD%BD)](https://github.com/RavenHogWarts/Components-AI-Plugins/releases/download/agents-md-v0.2.1/agents-md-v0.2.1.zip)
+[![下载 agents-md-v0.2.2.zip](https://img.shields.io/github/v/release/RavenHogWarts/Components-AI-Plugins?filter=agents-md-v*&label=%E4%B8%8B%E8%BD%BD)](https://github.com/RavenHogWarts/Components-AI-Plugins/releases/download/agents-md-v0.2.2/agents-md-v0.2.2.zip)
 
 ### ai-usage（v0.4.0）
 
@@ -166,11 +166,11 @@ RavenHogWarts 插件更新器（非官方）：在 AI 设置的插件列表中�
 
 [![下载 session-toc-v0.1.2.zip](https://img.shields.io/github/v/release/RavenHogWarts/Components-AI-Plugins?filter=session-toc-v*&label=%E4%B8%8B%E8%BD%BD)](https://github.com/RavenHogWarts/Components-AI-Plugins/releases/download/session-toc-v0.1.2/session-toc-v0.1.2.zip)
 
-### turn-loading-style（v0.2.2）
+### turn-loading-style（v0.2.3）
 
 自定义对话处理中的加载动画与提示文字
 
-[![下载 turn-loading-style-v0.2.2.zip](https://img.shields.io/github/v/release/RavenHogWarts/Components-AI-Plugins?filter=turn-loading-style-v*&label=%E4%B8%8B%E8%BD%BD)](https://github.com/RavenHogWarts/Components-AI-Plugins/releases/download/turn-loading-style-v0.2.2/turn-loading-style-v0.2.2.zip)
+[![下载 turn-loading-style-v0.2.3.zip](https://img.shields.io/github/v/release/RavenHogWarts/Components-AI-Plugins?filter=turn-loading-style-v*&label=%E4%B8%8B%E8%BD%BD)](https://github.com/RavenHogWarts/Components-AI-Plugins/releases/download/turn-loading-style-v0.2.3/turn-loading-style-v0.2.3.zip)
 
 ### workspace-management（v0.3.2）
 
