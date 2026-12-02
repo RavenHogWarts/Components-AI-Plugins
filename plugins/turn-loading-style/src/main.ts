@@ -25,11 +25,10 @@ export default class TurnLoadingStylePlugin extends Plugin {
   async onResolving(): Promise<void> {
     const { api } = this;
     this.store = new SettingsStore(api, loadSettings(await api.readData()), loadSettings);
-    const obsidianApp = api.getService('obsidianApp') as
-      | { vault?: { adapter?: { getBasePath?: () => string } } }
-      | undefined;
-    const basePath = obsidianApp?.vault?.adapter?.getBasePath?.();
-    this.anims = await loadAnims(api.app.files, `.agents/plugins/${api.manifest.name}`, basePath);
+    // 包目录以 pluginManager 登记为准：目录名可与清单名不同（如 wechat/ → wechat-bot）
+    const packageDir =
+      api.app.pluginManager.get(api.manifest.name)?.path ?? `.agents/plugins/${api.manifest.name}`;
+    this.anims = await loadAnims(api.app.files, packageDir);
     this.apply();
     this.releaseSettings = this.store.subscribe(() => this.apply());
 

@@ -22,12 +22,28 @@ export interface AnimRuntime {
 
 const STYLE_ID = 'ai-turn-anims';
 
-/** 应用重启后 FileApi 要求原生绝对路径；obsidianApp 提供库根做换算。跨平台感知分隔符。 */
-function toNative(basePath: string | undefined, path: string): string {
-  if (/^[A-Za-z]:[\\/]/.test(path) || path.startsWith('/')) return path;
-  if (!basePath) return path;
-  const sep = basePath.includes('\\') ? '\\' : '/';
-  return `${basePath}${sep}${path.replace(/[\\/]/g, sep)}`;
+/**
+ * FileApi 直接接受的绝对地址：Vault 绝对路径（`vault:/…`）、Windows 盘符路径、POSIX 根路径。
+ * 这些地址不能再拼接库根——否则会得到 `<库根>\vault:\...` 这类不存在的路径。
+ */
+function isAbsolute(path: string): boolean {
+  return path.startsWith('vault:/') || /^[A-Za-z]:[\\/]/.test(path) || path.startsWith('/');
+}
+
+/**
+ * 列出素材目录。FileApi 未绑定工作区时拒绝相对路径，因此包相对地址依次尝试
+ * 原样（已绑定工作区的安装）与 `vault:/` 前缀（Obsidian 库根布局）两种写法。
+ */
+async function listAnimsDir(files: FileApi, dir: string): Promise<readonly { readonly path: string }[]> {
+  const candidates = isAbsolute(dir) ? [dir] : [dir, `vault:/${dir.replace(/^\/+/, '')}`];
+  for (const candidate of candidates) {
+    try {
+      return await files.list(candidate);
+    } catch {
+      // 尝试下一种地址写法
+    }
+  }
+  return [];
 }
 
 function slugify(name: string): string {
@@ -76,34 +92,22 @@ function kindOf(file: string): AnimKind | undefined {
 /**
  * 扫描部署包 assets/anims/ 并注入运行时样式（选择器与生成器 CSS 同构）。
  * json 不入样式，仅登记供 Lottie 引擎按需加载。
+ *
+ * @param packageDir 插件包目录；绝对地址直接使用，相对地址按 FileApi 的绑定规则解析
  */
-export async function loadAnims(
-  files: FileApi,
-  packagePath: string,
-  basePath?: string,
-): Promise<AnimRuntime> {
+export async function loadAnims(files: FileApi, packageDir: string): Promise<AnimRuntime> {
   const entries: AnimEntry[] = [];
   const lottieText = new Map<string, string>();
   const rules: string[] = [];
   const hideSelectors: string[] = [];
 
-  const dir = `${packagePath}/assets/anims`;
-  const nativeDir = toNative(basePath, dir);
-  let list: readonly { readonly path: string }[] = [];
-  try {
-    list = await files.list(nativeDir);
-  } catch {
-    // 兼容旧行为：FileApi 支持根相对路径时回退
-    try {
-      list = await files.list(dir);
-    } catch {
-      return { entries, lottieText, dispose: () => undefined };
-    }
-  }
+  const dir = `${packageDir.replace(/[\\/]+$/, '')}/assets/anims`;
+  const list = await listAnimsDir(files, dir);
 
   const seen = new Set<string>();
   for (const item of list) {
-    const file = toNative(basePath, item.path);
+    // FileApi.list 返回的 path 已是绝对地址（Obsidian 下为 vault:/…），直接回传给读取操作
+    const file = isAbsolute(item.path) ? item.path : `${dir}/${item.path}`;
     const kind = kindOf(file);
     if (!kind) continue;
     const fileName = file.split(/[\\/]/).pop() ?? file;
