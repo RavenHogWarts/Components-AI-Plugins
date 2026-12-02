@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "workspace-management",
-  "description": "在会话列表中为已添加的工作区提供删除按钮（默认工作区除外），删除时可选择是否连同会话一起删除。",
-  "version": "0.3.2",
+  "description": "工作区增强，设置中逐项开关：拖拽会话到其他工作区；删除工作区按钮默认关闭（可强制彻底删除会话），优先使用官方「更多 → 删除工作区」。",
+  "version": "0.4.0",
   "license": "MIT",
   "author": {
     "name": "RavenHogWarts",

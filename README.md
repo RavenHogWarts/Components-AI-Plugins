@@ -172,11 +172,11 @@ RavenHogWarts 插件更新器（非官方）：在 AI 设置的插件列表中�
 
 [![下载 turn-loading-style-v0.2.3.zip](https://img.shields.io/github/v/release/RavenHogWarts/Components-AI-Plugins?filter=turn-loading-style-v*&label=%E4%B8%8B%E8%BD%BD)](https://github.com/RavenHogWarts/Components-AI-Plugins/releases/download/turn-loading-style-v0.2.3/turn-loading-style-v0.2.3.zip)
 
-### workspace-management（v0.3.2）
+### workspace-management（v0.4.0）
 
-在会话列表中为已添加的工作区提供删除按钮（默认工作区除外），删除时可选择是否连同会话一起删除。
+工作区增强，设置中逐项开关：拖拽会话到其他工作区；删除工作区按钮默认关闭（可强制彻底删除会话），优先使用官方「更多 → 删除工作区」。
 
-[![下载 workspace-management-v0.3.2.zip](https://img.shields.io/github/v/release/RavenHogWarts/Components-AI-Plugins?filter=workspace-management-v*&label=%E4%B8%8B%E8%BD%BD)](https://github.com/RavenHogWarts/Components-AI-Plugins/releases/download/workspace-management-v0.3.2/workspace-management-v0.3.2.zip)
+[![下载 workspace-management-v0.4.0.zip](https://img.shields.io/github/v/release/RavenHogWarts/Components-AI-Plugins?filter=workspace-management-v*&label=%E4%B8%8B%E8%BD%BD)](https://github.com/RavenHogWarts/Components-AI-Plugins/releases/download/workspace-management-v0.4.0/workspace-management-v0.4.0.zip)
 
 <!-- PLUGIN-LIST:END -->
 
