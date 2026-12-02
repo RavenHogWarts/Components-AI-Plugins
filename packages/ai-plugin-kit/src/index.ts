@@ -1,6 +1,7 @@
 export * from './settingsKit';
 export * from './settingsStore';
 export * from './fsRetry';
+export * from './sessionRemoval';
 export * from './settingsMount';
 export * from './popover';
 export * from './format';

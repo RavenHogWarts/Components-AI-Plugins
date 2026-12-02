@@ -167,6 +167,7 @@ order：官方项 conversation-agent=-1000、conversation-usage=1000；自己取
 9. **插件数据**：`this.api.readData()/writeData()`（data.json）；外部管理用 `pluginManager.readData/writeData(name)` + `reload(name)`。
 10. **改设置立即生效**：设置保存在视图层即时 `store.update`，运行逻辑用 getter 读取当前值；不要只在加载时读一次。
 11. **EPERM rename 是并发读取撞车**：应用 `files.process` 用「写 `.ca-<uuid>` 临时文件 + rename」原子写且无重试；Windows 下 rename 瞬间只要有人 `readText` 同一文件（`getById` 即触发）就抛 `EPERM: operation not permitted, rename …session.json.ca-… -> …session.json`。回合结束时读取最密集，写 session 一律：避开回合结束窗口、用 `fileApi.process` 而非 read+write、对 EPERM/EBUSY 退避重试（kit `withFsRetry`）。根因与上游建议见 `docs/upstream/issue-files-process-eperm.md`。
+12. **`sessionManager.delete()` 当前整体失败**：它依赖 `files.trash`，而 trash 在当前版本对任意路径都抛 `Failed to create FileOperation instance`，官方「删除会话」同样失败（行内红字，记录与文件夹原样保留）。删会话一律用 kit `createSessionRemover`：先走官方 delete，失败则永久删除会话文件夹、`getById` 确认记录消失、补发 `session.removed`；不要在各插件里各自实现退级。上游问题见 `docs/upstream/issue-session-delete-file-operation.md`。
 
 ## 7. 验证清单（每个插件发布前）
 

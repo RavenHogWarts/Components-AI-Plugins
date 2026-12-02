@@ -5,8 +5,10 @@ import {
   SettingsStore,
   abortableDelay,
   createReactView,
+  createSessionRemover,
   mountSettingsView,
   withFsRetry,
+  type SessionRemover,
 } from 'ai-plugin-kit';
 import { loadSettings, type PluginSettings } from './settings';
 import { WorkspaceManagementSettingsView } from './settingsView';
@@ -119,6 +121,10 @@ const TRASH_SVG = [
   '</svg>',
 ].join('');
 
+function describeError(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
 export default class WorkspaceManagementPlugin extends Plugin {
   static inject = ['workspaceManager', 'sessionManager', 'appDataManager', 'eventBus'] as const;
 
@@ -128,6 +134,8 @@ export default class WorkspaceManagementPlugin extends Plugin {
   private fa!: WorkspaceFileApi;
   private appData!: AppDataManagerApi;
   private eventBus?: EventBusApi;
+  /** 带退级的会话删除（sessionManager.delete 失败时永久删文件夹并补发 session.removed），见 kit createSessionRemover */
+  private removeSession!: SessionRemover;
   private observer: MutationObserver | null = null;
   private releaseWorkspace: (() => void) | undefined;
   private releaseSettings: (() => void) | undefined;
@@ -173,6 +181,14 @@ export default class WorkspaceManagementPlugin extends Plugin {
     this.fa = wm.getWorkspaceFileApi();
     this.appData = appData;
     this.eventBus = this.dependencies['eventBus'] as EventBusApi | undefined;
+    this.removeSession = createSessionRemover({
+      sessionManager: sm,
+      fileApi: this.fa,
+      sessionsDir: () => this.sessionsRel,
+      eventBus: this.eventBus,
+      signal: this.api.signal,
+      warn: (message, error) => console.warn(`[workspace-management] ${message}`, error),
+    });
 
     this.observer = new MutationObserver((records) => {
       if (this.isRelevant(records)) this.scan();
@@ -353,44 +369,24 @@ export default class WorkspaceManagementPlugin extends Plugin {
       const affected = sessions.filter((session) => session.workspaceId === ws.id);
       for (const session of affected) {
         if (this.api.signal.aborted) break;
+        const label = session.title || session.id;
         try {
           if (decision === 'withSessions') {
-            // 连同会话一起删除：删除会话记录；无论记录删除是否抛错，都清理其文件夹残留，
-            // 确保 inbox.json/日志等连同文件夹一起删除。
-            try {
-              await this.sm.delete(session.id);
-            } finally {
-              await this.removeSessionFolder(session.id);
-            }
+            // 连同会话一起删除：kit 删除器负责退级（trash 不可用时永久删文件夹）与补发 session.removed。
+            const result = await this.removeSession(session.id);
+            if (!result.ok) failures.push(`${label}: ${describeError(result.error)}`);
           } else {
             // 旧版仅删除工作区：会话归入虚拟"已删除工作区"分组。
             await this.setSessionWorkspace(session.id, REMOVED_ID);
           }
         } catch (error) {
-          const message = error instanceof Error ? error.message : String(error);
-          if (decision === 'withSessions') {
-            // sm.delete 可能在记录删除后因文件夹清理失败而抛错（或新版底层 trash 不可用时整条抛错，
-            // 由上面的文件夹兜底删除）；记录已不存在即视为成功，仅记录警告，不要误报为用户可见的失败。
-            const stillExists = await this.sm
-              .getById(session.id)
-              .then((s) => s !== null)
-              .catch(() => false);
-            if (stillExists) {
-              failures.push(`${session.title || session.id}: ${message}`);
-              continue;
-            }
-            console.warn(`[workspace-management] 会话 ${session.id} 已删除，但文件夹清理失败`, error);
-          } else {
-            failures.push(`${session.title || session.id}: ${message}`);
-            continue;
-          }
+          failures.push(`${label}: ${describeError(error)}`);
         }
-        if (decision === 'withSessions') await this.publishSessionRemoved(session.id);
       }
     } catch (error) {
       console.error('[workspace-management] 删除工作区失败', error);
       btn.disabled = false;
-      window.alert(`删除工作区失败：${error instanceof Error ? error.message : String(error)}`);
+      window.alert(`删除工作区失败：${describeError(error)}`);
       return;
     }
     if (failures.length) {
@@ -540,47 +536,6 @@ export default class WorkspaceManagementPlugin extends Plugin {
         }),
       { signal: this.api.signal },
     );
-  }
-
-  /**
-   * 强制删除会话文件夹（含 session.json、inbox.json、日志等）。
-   * sm.delete 依赖 files.trash，可能在记录删除后仍留下文件夹残留；此处用 remove 永久删除兜底。
-   * 已不存在（如 sm.delete 成功移入废纸篓）时静默返回；remove 偶发未生效时重试一次。
-   */
-  private async removeSessionFolder(sessionId: string): Promise<void> {
-    const target = `${this.sessionsRel}/${sessionId}`;
-    for (let attempt = 0; attempt < 2; attempt++) {
-      if (!await this.sessionFolderExists(target)) return;
-      try {
-        await this.fa.remove(target);
-      } catch (error) {
-        console.warn(`[workspace-management] 清理会话文件夹失败: ${sessionId}`, error);
-      }
-    }
-  }
-
-  /** 会话文件夹是否存在。用 list 判定：fa.stat 对已删除文件夹会假阳性。 */
-  private async sessionFolderExists(target: string): Promise<boolean> {
-    try {
-      await this.fa.list(target);
-      return true;
-    } catch {
-      return false;
-    }
-  }
-
-  /**
-   * 补发 session.removed，确保会话列表立即刷新。
-   * 会话列表仅在该事件（经 eventBus 单 type 订阅）触发时重新读取并移除行；
-   * 若应用自身未发布（如删除前抛错），不发此事件则列表要等重启才消失。
-   * 会话仍存在时发布无害：列表重读会保留该行。
-   */
-  private async publishSessionRemoved(sessionId: string): Promise<void> {
-    try {
-      await this.eventBus?.publish({ type: 'session.removed', sessionId });
-    } catch (error) {
-      console.warn('[workspace-management] 补发 session.removed 失败', error);
-    }
   }
 
   // ===== 拖拽改归属（设置项 enableDragDrop） =====
