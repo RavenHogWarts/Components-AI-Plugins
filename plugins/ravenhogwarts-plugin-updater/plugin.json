@@ -2,7 +2,7 @@
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "ravenhogwarts-plugin-updater",
   "description": "RavenHogWarts 插件更新器（非官方）：在 AI 设置的插件列表中为声明了更新地址（extensions['xdb-ai'].updateUrl）的插件提供检查/更新按钮，从 GitHub Releases 或版本清单获取新版本，下载覆盖后自动重载。",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "license": "MIT",
   "author": {
     "name": "RavenHogWarts",

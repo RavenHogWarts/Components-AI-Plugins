@@ -130,17 +130,17 @@ Conventional Commits（`feat` / `fix` / `chore` / `docs` / `build` / `refactor`�
 ## 已发布插件
 
 <!-- PLUGIN-LIST:START -->
-### agents-md（v0.2.2）
+### agents-md（v0.2.3）
 
 自动读取仓库根目录的 AGENTS.md 作为项目工作指南，在 Agent 执行仓库任务前注入模型上下文。
 
-[![下载 agents-md-v0.2.2.zip](https://img.shields.io/github/v/release/RavenHogWarts/Components-AI-Plugins?filter=agents-md-v*&label=%E4%B8%8B%E8%BD%BD)](https://github.com/RavenHogWarts/Components-AI-Plugins/releases/download/agents-md-v0.2.2/agents-md-v0.2.2.zip)
+[![下载 agents-md-v0.2.3.zip](https://img.shields.io/github/v/release/RavenHogWarts/Components-AI-Plugins?filter=agents-md-v*&label=%E4%B8%8B%E8%BD%BD)](https://github.com/RavenHogWarts/Components-AI-Plugins/releases/download/agents-md-v0.2.3/agents-md-v0.2.3.zip)
 
-### ai-usage（v0.4.0）
+### ai-usage（v0.4.1）
 
 监控已配置模型的用量（GLM/DeepSeek/Codex CLI/GitHub Copilot），支持正向/逆向显示与按模型开关
 
-[![下载 ai-usage-v0.4.0.zip](https://img.shields.io/github/v/release/RavenHogWarts/Components-AI-Plugins?filter=ai-usage-v*&label=%E4%B8%8B%E8%BD%BD)](https://github.com/RavenHogWarts/Components-AI-Plugins/releases/download/ai-usage-v0.4.0/ai-usage-v0.4.0.zip)
+[![下载 ai-usage-v0.4.1.zip](https://img.shields.io/github/v/release/RavenHogWarts/Components-AI-Plugins?filter=ai-usage-v*&label=%E4%B8%8B%E8%BD%BD)](https://github.com/RavenHogWarts/Components-AI-Plugins/releases/download/ai-usage-v0.4.1/ai-usage-v0.4.1.zip)
 
 ### copilot（v0.1.0）
 
@@ -148,41 +148,41 @@ Conventional Commits（`feat` / `fix` / `chore` / `docs` / `build` / `refactor`�
 
 [![下载 copilot-v0.1.0.zip](https://img.shields.io/github/v/release/RavenHogWarts/Components-AI-Plugins?filter=copilot-v*&label=%E4%B8%8B%E8%BD%BD)](https://github.com/RavenHogWarts/Components-AI-Plugins/releases/download/copilot-v0.1.0/copilot-v0.1.0.zip)
 
-### dev-hot-reload（v0.1.0）
+### dev-hot-reload（v0.1.1）
 
 开发工具：部署文件变化时自动重载对应插件，deploy 即时生效
 
-[![下载 dev-hot-reload-v0.1.0.zip](https://img.shields.io/github/v/release/RavenHogWarts/Components-AI-Plugins?filter=dev-hot-reload-v*&label=%E4%B8%8B%E8%BD%BD)](https://github.com/RavenHogWarts/Components-AI-Plugins/releases/download/dev-hot-reload-v0.1.0/dev-hot-reload-v0.1.0.zip)
+[![下载 dev-hot-reload-v0.1.1.zip](https://img.shields.io/github/v/release/RavenHogWarts/Components-AI-Plugins?filter=dev-hot-reload-v*&label=%E4%B8%8B%E8%BD%BD)](https://github.com/RavenHogWarts/Components-AI-Plugins/releases/download/dev-hot-reload-v0.1.1/dev-hot-reload-v0.1.1.zip)
 
-### live-session-title（v0.3.1）
+### live-session-title（v0.3.2）
 
 根据对话最新内容持续更新会话标题；支持按会话 ID、标题正则、Agent 名单排除，可配置标题模型与提示词。
 
-[![下载 live-session-title-v0.3.1.zip](https://img.shields.io/github/v/release/RavenHogWarts/Components-AI-Plugins?filter=live-session-title-v*&label=%E4%B8%8B%E8%BD%BD)](https://github.com/RavenHogWarts/Components-AI-Plugins/releases/download/live-session-title-v0.3.1/live-session-title-v0.3.1.zip)
+[![下载 live-session-title-v0.3.2.zip](https://img.shields.io/github/v/release/RavenHogWarts/Components-AI-Plugins?filter=live-session-title-v*&label=%E4%B8%8B%E8%BD%BD)](https://github.com/RavenHogWarts/Components-AI-Plugins/releases/download/live-session-title-v0.3.2/live-session-title-v0.3.2.zip)
 
-### ravenhogwarts-plugin-updater（v0.1.1）
+### ravenhogwarts-plugin-updater（v0.1.2）
 
 RavenHogWarts 插件更新器（非官方）：在 AI 设置的插件列表中为声明了更新地址（extensions['xdb-ai'].updateUrl）的插件提供检查/更新按钮，从 GitHub Releases 或版本清单获取新版本，下载覆盖后自动重载。
 
-[![下载 ravenhogwarts-plugin-updater-v0.1.1.zip](https://img.shields.io/github/v/release/RavenHogWarts/Components-AI-Plugins?filter=ravenhogwarts-plugin-updater-v*&label=%E4%B8%8B%E8%BD%BD)](https://github.com/RavenHogWarts/Components-AI-Plugins/releases/download/ravenhogwarts-plugin-updater-v0.1.1/ravenhogwarts-plugin-updater-v0.1.1.zip)
+[![下载 ravenhogwarts-plugin-updater-v0.1.2.zip](https://img.shields.io/github/v/release/RavenHogWarts/Components-AI-Plugins?filter=ravenhogwarts-plugin-updater-v*&label=%E4%B8%8B%E8%BD%BD)](https://github.com/RavenHogWarts/Components-AI-Plugins/releases/download/ravenhogwarts-plugin-updater-v0.1.2/ravenhogwarts-plugin-updater-v0.1.2.zip)
 
-### session-toc（v0.1.2）
+### session-toc（v0.1.3）
 
 在对话窗口侧边提供会话内目录（TOC）：悬浮预览各轮次用户输入内容，点击快速滚动跳转到对应轮次。
 
-[![下载 session-toc-v0.1.2.zip](https://img.shields.io/github/v/release/RavenHogWarts/Components-AI-Plugins?filter=session-toc-v*&label=%E4%B8%8B%E8%BD%BD)](https://github.com/RavenHogWarts/Components-AI-Plugins/releases/download/session-toc-v0.1.2/session-toc-v0.1.2.zip)
+[![下载 session-toc-v0.1.3.zip](https://img.shields.io/github/v/release/RavenHogWarts/Components-AI-Plugins?filter=session-toc-v*&label=%E4%B8%8B%E8%BD%BD)](https://github.com/RavenHogWarts/Components-AI-Plugins/releases/download/session-toc-v0.1.3/session-toc-v0.1.3.zip)
 
-### turn-loading-style（v0.2.3）
+### turn-loading-style（v0.2.4）
 
 自定义对话处理中的加载动画与提示文字
 
-[![下载 turn-loading-style-v0.2.3.zip](https://img.shields.io/github/v/release/RavenHogWarts/Components-AI-Plugins?filter=turn-loading-style-v*&label=%E4%B8%8B%E8%BD%BD)](https://github.com/RavenHogWarts/Components-AI-Plugins/releases/download/turn-loading-style-v0.2.3/turn-loading-style-v0.2.3.zip)
+[![下载 turn-loading-style-v0.2.4.zip](https://img.shields.io/github/v/release/RavenHogWarts/Components-AI-Plugins?filter=turn-loading-style-v*&label=%E4%B8%8B%E8%BD%BD)](https://github.com/RavenHogWarts/Components-AI-Plugins/releases/download/turn-loading-style-v0.2.4/turn-loading-style-v0.2.4.zip)
 
-### workspace-management（v0.4.0）
+### workspace-management（v0.4.1）
 
 工作区增强，设置中逐项开关：拖拽会话到其他工作区；删除工作区按钮默认关闭（可强制彻底删除会话），优先使用官方「更多 → 删除工作区」。
 
-[![下载 workspace-management-v0.4.0.zip](https://img.shields.io/github/v/release/RavenHogWarts/Components-AI-Plugins?filter=workspace-management-v*&label=%E4%B8%8B%E8%BD%BD)](https://github.com/RavenHogWarts/Components-AI-Plugins/releases/download/workspace-management-v0.4.0/workspace-management-v0.4.0.zip)
+[![下载 workspace-management-v0.4.1.zip](https://img.shields.io/github/v/release/RavenHogWarts/Components-AI-Plugins?filter=workspace-management-v*&label=%E4%B8%8B%E8%BD%BD)](https://github.com/RavenHogWarts/Components-AI-Plugins/releases/download/workspace-management-v0.4.1/workspace-management-v0.4.1.zip)
 
 <!-- PLUGIN-LIST:END -->
 
