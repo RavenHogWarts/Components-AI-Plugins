@@ -1,14 +1,16 @@
 import { Plugin } from '@obsidian-components/ai-api';
 
+const INJECT = ['pluginManager', 'files'] as const;
+
 /**
  * 轮询已启用插件的部署文件（xdb-ai/main.js），mtime/size 变化即自动 reload——
  * pnpm deploy 后无需手动切换开关，代码即时生效。
  *
- * 说明：files.subscribe 的监听范围不含 .agents 隐藏目录（实测），
+ * 说明：files.on 的监听范围不含 .agents 隐藏目录（实测），
  * 故采用应用内轮询（默认 2 秒，本地 stat 开销极低）。
  */
-export default class DevHotReloadPlugin extends Plugin {
-  static inject = [] as const;
+export default class DevHotReloadPlugin extends Plugin<typeof INJECT> {
+  static inject = INJECT;
 
   private timer?: ReturnType<typeof setInterval>;
   private readonly baseline = new Map<string, string>();
@@ -23,8 +25,9 @@ export default class DevHotReloadPlugin extends Plugin {
     if (this.api.signal.aborted || this.scanning) return;
     this.scanning = true;
     try {
-      const plugins = this.api.app.pluginManager;
-      for (const info of plugins.list()) {
+      const { pluginManager, files } = this.dependencies;
+      const plugins = await pluginManager.list();
+      for (const info of plugins) {
         if (this.api.signal.aborted) return;
         if (!info.enabled || info.status !== 'loaded') continue;
         const name = info.manifest.name;
@@ -33,7 +36,7 @@ export default class DevHotReloadPlugin extends Plugin {
         const entry = this.entryPath(info.path);
         let key: string;
         try {
-          const stat = await this.api.app.files.stat(entry);
+          const stat = await files.stat(entry);
           key = stat ? `${stat.mtime ?? 0}:${stat.size ?? 0}` : '';
         } catch {
           // stat 瞬时失败（Windows 部署写锁等）：保留基线，避免误重载
@@ -44,7 +47,10 @@ export default class DevHotReloadPlugin extends Plugin {
         // 首轮只建基线；之后文件变化才重载
         if (!this.primed || previous === undefined || key === previous || key === '') continue;
         try {
-          await plugins.reload(name);
+          // 新契约没有 reload：文件变更后须先 disable 再 enable，且同一插件的控制操作要按顺序 await
+          await pluginManager.disable(name);
+          if (this.api.signal.aborted) return;
+          await pluginManager.enable(name);
           console.log(`[dev-hot-reload] 已重载 ${name}`);
         } catch (error) {
           console.warn(`[dev-hot-reload] 重载 ${name} 失败:`, error);

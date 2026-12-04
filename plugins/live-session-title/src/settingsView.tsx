@@ -34,6 +34,30 @@ function toLines(text: string): string[] {
     .filter((line) => line.length > 0);
 }
 
+export interface ModelChoice {
+  readonly ref: ModelRef;
+  readonly label: string;
+}
+
+/**
+ * 已配置的模型选项：供应商（含未安装实现的）× 其模型。
+ * 新契约没有 listChoices：改由 getProviders() + getModelConfigs() 组合，按需异步读取。
+ */
+export async function listModelChoices(app: AiApp): Promise<readonly ModelChoice[]> {
+  const manager = app.modelProviderManager;
+  const choices: ModelChoice[] = [];
+  for (const provider of await manager.getProviders()) {
+    const suffix = manager.createModelProviderClient(provider) ? '' : '（供应商实现未安装）';
+    for (const model of await manager.getModelConfigs(provider.name)) {
+      choices.push({
+        ref: { provider: provider.name, model: model.modelId },
+        label: `${provider.name} / ${model.name ?? model.modelId}${suffix}`,
+      });
+    }
+  }
+  return choices;
+}
+
 function PromptField(props: { value: string; onApply: (patch: Partial<PluginSettings>) => void }) {
   const [text, setText] = useState(props.value);
   useEffect(() => {
@@ -60,7 +84,18 @@ export function LiveSessionTitleSettingsView(props: LiveSessionTitleViewProps) {
     void store.update(patch).then(setSettings);
   };
 
-  const modelItems = useMemo(() => app.modelProviderManager.listChoices(), [app]);
+  const [modelItems, setModelItems] = useState<readonly ModelChoice[]>([]);
+  useEffect(() => {
+    let alive = true;
+    void listModelChoices(app)
+      .then((items) => {
+        if (alive) setModelItems(items);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [app]);
 
   const [sessions, setSessions] = useState<readonly SessionData[]>([]);
   useEffect(() => {

@@ -7,14 +7,16 @@ import { LottieHost } from './lottieHost';
 import { ANIM_SIZE_EM, loadSettings, type PluginSettings } from './settings';
 import { TurnLoadingSettingsView } from './settingsView';
 
+const INJECT = ['pluginManager', 'files'] as const;
+
 /**
  * 三通道驱动：
  * - styles.css 静态预设（body[data-ai-turn-loading] 键控）
  * - assets/anims/ 素材：svg/gif/webp 注入运行时样式；json 由 LottieHost 挂载播放
  * - --ai-turn-loading-text 传入自定义文字
  */
-export default class TurnLoadingStylePlugin extends Plugin {
-  static inject = [] as const;
+export default class TurnLoadingStylePlugin extends Plugin<typeof INJECT> {
+  static inject = INJECT;
 
   private store?: SettingsStore<PluginSettings>;
   private releaseSettings?: () => void;
@@ -24,11 +26,17 @@ export default class TurnLoadingStylePlugin extends Plugin {
 
   async onResolving(): Promise<void> {
     const { api } = this;
+    const { pluginManager, files } = this.dependencies;
     this.store = new SettingsStore(api, loadSettings(await api.readData()), loadSettings);
     // 包目录以 pluginManager 登记为准：目录名可与清单名不同（如 wechat/ → wechat-bot）
     const packageDir =
-      api.app.pluginManager.get(api.manifest.name)?.path ?? `.agents/plugins/${api.manifest.name}`;
-    this.anims = await loadAnims(api.app.files, packageDir);
+      (await pluginManager.get(api.manifest.name))?.path ?? `.agents/plugins/${api.manifest.name}`;
+    this.anims = await loadAnims(files, packageDir);
+    if (api.signal.aborted) {
+      this.anims.dispose();
+      this.anims = undefined;
+      return;
+    }
     this.apply();
     this.releaseSettings = this.store.subscribe(() => this.apply());
 

@@ -1,12 +1,19 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import type { ConversationViewProps, Session, TranscriptFactory } from '@obsidian-components/ai-api';
+import type {
+  ConversationViewProps,
+  SessionState,
+  Transcript,
+  TranscriptFactory,
+  ViewRenderer,
+  ViewRendererConstructor,
+} from '@obsidian-components/ai-api';
 import type { SettingsStore } from 'ai-plugin-kit';
 import { buildTocEntries, type TocEntry } from './entries';
 import type { PluginSettings } from './settings';
 
 interface TocViewProps {
-  session?: Session;
+  session?: SessionState;
   factory: TranscriptFactory;
   store: SettingsStore<PluginSettings>;
 }
@@ -73,28 +80,39 @@ function TocView({ session, factory, store }: TocViewProps) {
     setActiveId(best ?? last);
   };
 
-  // 跟随当前会话创建转写，内容更新时重建目录条目；切换会话自动重建
+  // 跟随当前会话创建转写，内容更新时重建目录条目；切换会话自动重建。
+  // 新契约 create 返回 Promise，异步完成前组件可能已卸载，此时直接关闭刚创建的转写
   useEffect(() => {
-    if (!session) {
+    const sessionId = session?.id;
+    if (!sessionId) {
       setEntries([]);
       return;
     }
-    let transcript: ReturnType<TranscriptFactory['create']> | undefined;
-    try {
-      transcript = factory.create(session);
-    } catch {
-      setEntries([]);
-      return;
-    }
-    const release = transcript.on('transcript.updated', (nodes) => {
-      setEntries(buildTocEntries(nodes));
-    });
-    setEntries(buildTocEntries(transcript.nodes));
+    let transcript: Transcript | undefined;
+    let release: (() => void) | undefined;
+    let cancelled = false;
+    void factory
+      .create(sessionId)
+      .then((created) => {
+        if (cancelled) {
+          created.close();
+          return;
+        }
+        transcript = created;
+        release = created.on('transcript.updated', ({ nodes }) => {
+          setEntries(buildTocEntries(nodes));
+        });
+        setEntries(buildTocEntries(created.nodes));
+      })
+      .catch(() => {
+        if (!cancelled) setEntries([]);
+      });
     return () => {
-      release();
+      cancelled = true;
+      release?.();
       transcript?.close();
     };
-  }, [session, factory]);
+  }, [session?.id, factory]);
 
   // 内容更新后稍候（等 DOM 布局稳定）再重算活动轮次
   useEffect(() => {
@@ -220,27 +238,28 @@ function TocView({ session, factory, store }: TocViewProps) {
 }
 
 /**
- * 会话面板块的可挂载渲染器，对齐 conversationViewService.registerBlock 的 View 契约：
- * mount 一次后复用 root，宿主以新 props 重调 mount 时增量更新。
+ * 会话面板块的可挂载渲染器，对齐 conversationViewService.registerBlock 的 ViewRenderer 契约：
+ * mount 创建 root，宿主以新 props 调用 update 增量更新，unmount 释放。
  */
 export function createTocBlockRenderer(
   factory: TranscriptFactory,
   store: SettingsStore<PluginSettings>,
-): new () => { mount(container: HTMLElement, props?: ConversationViewProps): void; unmount(): void } {
-  return class {
+): ViewRendererConstructor<ConversationViewProps> {
+  return class implements ViewRenderer<ConversationViewProps> {
     private root?: Root;
-    mount(container: HTMLElement, props?: ConversationViewProps): void {
-      const element = <TocView session={props?.session} factory={factory} store={store} />;
-      if (this.root) {
-        this.root.render(element);
-      } else {
-        this.root = createRoot(container);
-        this.root.render(element);
-      }
+    mount(container: HTMLElement, props: ConversationViewProps): void {
+      this.root = createRoot(container);
+      this.root.render(this.element(props));
+    }
+    update(props: ConversationViewProps): void {
+      this.root?.render(this.element(props));
     }
     unmount(): void {
       this.root?.unmount();
       this.root = undefined;
+    }
+    private element(props: ConversationViewProps) {
+      return <TocView session={props.session} factory={factory} store={store} />;
     }
   };
 }

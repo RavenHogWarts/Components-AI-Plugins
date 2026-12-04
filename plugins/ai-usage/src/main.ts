@@ -1,5 +1,5 @@
 import { Plugin } from '@obsidian-components/ai-api';
-import type { AiApp, ModelProviderManager, PluginManifest } from '@obsidian-components/ai-api';
+import type { AiApp, ModelProviderConfig, ModelProviderEvent, PluginManifest } from '@obsidian-components/ai-api';
 import { createElement } from 'react';
 import { createReactView, mountSettingsView, PollingStore, SettingsStore } from 'ai-plugin-kit';
 import {
@@ -17,6 +17,8 @@ import { AiUsageSettingsView } from './settingsView';
 import type { ProviderStatus } from './store';
 import { UsageStatusView } from './statusView';
 
+const INJECT = ['modelProviderManager'] as const;
+
 interface ComposerFooterItem {
   id: string;
   order?: number;
@@ -29,6 +31,14 @@ interface ComposerFooterService {
 }
 
 const STATUS_ITEM_ID = 'ai-usage';
+
+/** 供应商配置的增删改都会改变可识别的用量来源，任一事件到达即重读快照 */
+const PROVIDER_EVENT_TYPES = [
+  'model.provider.added',
+  'model.provider.updated',
+  'model.provider.removed',
+  'model.providers.changed',
+] as const satisfies readonly ModelProviderEvent['type'][];
 
 function footerOrderOf(position: FooterPosition): number {
   return position === 'left' ? -2000 : position === 'right' ? 2000 : 10;
@@ -48,18 +58,20 @@ function failureMessage(error: unknown, target: UsageTarget): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-export default class AiUsagePlugin extends Plugin {
-  static inject = ['modelProviderManager'] as const;
+export default class AiUsagePlugin extends Plugin<typeof INJECT> {
+  static inject = INJECT;
 
   private settingsStore?: SettingsStore<PluginSettings>;
   private usageStore?: PollingStore<readonly ProviderStatus[]>;
   private readonly resources: Array<() => void> = [];
   private codexProbes = new Map<string, Promise<boolean>>();
+  /** 已保存供应商配置的快照。getProviders 是异步的，而用量目标列表需要同步读取 */
+  private providers: readonly ModelProviderConfig[] = [];
 
   async onResolving(): Promise<void> {
     const { api } = this;
     const app = api.app;
-    const modelProviderManager = this.dependencies['modelProviderManager'] as ModelProviderManager;
+    const modelProviderManager = this.dependencies.modelProviderManager;
 
     // Copilot 用量凭据由 copilot 插件写入 Obsidian secretStorage（可选服务）
     const obsidianApp = api.getService('obsidianApp') as
@@ -77,6 +89,8 @@ export default class AiUsagePlugin extends Plugin {
 
     this.settingsStore = new SettingsStore(api, loadSettings(await api.readData()), loadSettings);
     const settingsStore = this.settingsStore;
+    this.providers = await modelProviderManager.getProviders();
+    if (api.signal.aborted) return;
 
     const probe = (command: string): Promise<boolean> => {
       const key = command.length > 0 ? command : 'codex';
@@ -90,7 +104,7 @@ export default class AiUsagePlugin extends Plugin {
 
     const getTargets = (): UsageTarget[] => {
       const settings = settingsStore.getSettings();
-      const list = classifyConnections(modelProviderManager.listConnections());
+      const list = classifyConnections(this.providers);
       const wantsCodex = canSpawnProcesses();
       return wantsCodex
         ? [...list, codexTarget(settings.codexCommandPath)]
@@ -131,6 +145,13 @@ export default class AiUsagePlugin extends Plugin {
     );
     const usageStore = this.usageStore;
     usageStore.start();
+
+    // 供应商配置变化：刷新来源快照并立即重查，设置页的目标开关也随之更新
+    for (const type of PROVIDER_EVENT_TYPES) {
+      this.resources.push(
+        modelProviderManager.on(type, () => void this.refreshProviders()),
+      );
+    }
 
     // Composer 底部状态项（可选服务；停靠位置由设置决定，变更时重注册）
     const footer = api.getService('composerViewService') as ComposerFooterService | undefined;
@@ -173,9 +194,8 @@ export default class AiUsagePlugin extends Plugin {
       lastReaction = next;
     };
     syncReaction();
-    settingsStore.subscribe(syncReaction);
+    this.resources.push(settingsStore.subscribe(syncReaction));
 
-    const getTargetsRef = (): readonly UsageTarget[] => getTargets();
     // markdownRenderer 可选：设置说明块用它渲染 MD/HTML，缺失时说明块回退纯文本
     const markdownRenderer = api.getService('markdownRenderer') as
       | { render(content: string, container: HTMLElement, signal: AbortSignal): Promise<void> }
@@ -195,9 +215,17 @@ export default class AiUsagePlugin extends Plugin {
       app,
       manifest: api.manifest,
       store: settingsStore,
-      getTargets: getTargetsRef,
+      getTargets,
       renderMarkdown,
     }));
+  }
+
+  /** 重新读取供应商配置快照；来源可能增减，随后立即重查用量 */
+  private async refreshProviders(): Promise<void> {
+    const providers = await this.dependencies.modelProviderManager.getProviders();
+    if (this.api.signal.aborted) return;
+    this.providers = providers;
+    void this.usageStore?.refresh();
   }
 
   async onDisposing(): Promise<void> {

@@ -1,5 +1,13 @@
 import { Plugin } from '@obsidian-components/ai-api';
-import type { AiApp, PluginContext, PluginManifest } from '@obsidian-components/ai-api';
+import type {
+  AiApp,
+  EventBusApi,
+  PluginManifest,
+  SessionData,
+  SessionManagerApi,
+  WorkspaceData,
+  WorkspaceManager,
+} from '@obsidian-components/ai-api';
 import { createElement } from 'react';
 import {
   SettingsStore,
@@ -13,92 +21,15 @@ import {
 import { loadSettings, type PluginSettings } from './settings';
 import { WorkspaceManagementSettingsView } from './settingsView';
 
-/**
- * workspaceManager / WorkspaceFileApi / SessionManager / AppDataManager 未收录于
- * vendor/ai-api 类型快照，按 inspect_docs 与运行时实际契约做最小本地声明。
- */
-interface WorkspaceData {
-  readonly id: string;
-  readonly name: string;
-  readonly path: string;
-  readonly defaultAgentId?: string;
+const INJECT = ['workspaceManager', 'sessionManager', 'appDataManager', 'eventBus'] as const;
+
+/** 会话记录里 workspaceId 字段的最小视图（扩展字段，SessionData 以索引签名承载） */
+interface SessionWorkspaceField {
+  readonly workspaceId?: unknown;
 }
 
-interface WorkspaceFileApi {
-  readText(path: string): Promise<string>;
-  write(path: string, content: string | Uint8Array): Promise<void>;
-  process(path: string, change: (current: string | undefined) => string | undefined): Promise<void>;
-  remove(path: string): Promise<void>;
-  list(path: string): Promise<readonly unknown[]>;
-}
-
-type WorkspaceEventType = 'workspace.added' | 'workspace.removed' | 'workspace.updated' | 'workspaces.changed';
-
-interface WorkspaceManagerApi {
-  getWorkspaces(): readonly WorkspaceData[];
-  getWorkspaceFileApi(): WorkspaceFileApi;
-  on(type: WorkspaceEventType, listener: () => void): () => void;
-  /**
-   * 新版公开接口：移除注册（官方「删除工作区」入口同一路径；会话不改动，由会话列表自动归入「归档」分组）。
-   * 旧版不存在，用前需判空。
-   */
-  delete?(id: string): Promise<void>;
-  /** 非公开但真实存在：重新读取并发布工作区注册（旧版无公开 delete 时使用）。 */
-  load(): Promise<unknown>;
-}
-
-interface SessionRecord {
-  readonly id: string;
-  readonly title?: string;
-  readonly workspaceId?: string;
-}
-
-interface SessionManagerApi {
-  list(): Promise<readonly SessionRecord[]>;
-  getById(id: string): Promise<SessionRecord | null>;
-  delete(id: string): Promise<void>;
-}
-
-interface AppDataManagerApi {
-  path(...parts: readonly string[]): string;
-}
-
-/** 事件总线：用于主动补发 session.removed（应用删除会话时可能未发布，导致列表要重启才刷新）。 */
-interface EventBusApi {
-  publish(message: { type: string; sessionId?: string }): Promise<void>;
-}
-
-/**
- * 会话列表工作区配置文件（相对 Vault 根）。仅旧版（无公开 workspaceManager.delete）兼容路径使用。
- *
- * 为什么写 `.obsidian` 而不是用 app.vault.configDir 解析设置目录：
- * 应用（components 插件）自身对 workspace.json 也硬编码 —— 其 workspaceManager 构造器
- * `SNo = ".obsidian/plugins/components/workspace.json"`，`configPath = Gr(vaultRoot, SNo)`，
- * 即始终取「Vault 根 + .obsidian」，并未走 configDir 解析。
- * 因此这里必须镜像该常量：workspaceFileApi.process() 对相对路径从 Vault 根开始，
- * join 出的结果与应用 configPath 逐字节相同（实测一致）。
- * 若改用 app.vault.configDir 派生，在自定义设置目录（configDir ≠ .obsidian）的库里会
- * 写到应用根本不读取的位置，反而分叉；且此类库里应用自身因 SNo 写死找不到 workspace.json
- * 会直接报配置错误（configError），插件依赖 workspaceManager 也随之不可用。
- * 故保持与应用一致是唯一正确行为。
- */
-const CONFIG_PATH = '.obsidian/plugins/components/workspace.json';
-/**
- * 启动后延迟再合并无主会话（仅旧版）：应用启动期正批量读取/写入 session.json
- * （sessionManager.load、会话列表、内置标题），此时并发 rename 同一文件在 Windows 下会 EPERM。
- */
-const ORPHAN_MIGRATE_DELAY_MS = 3000;
-/** 连续改写多个会话文件之间的间隔，避免形成写入风暴 */
-const ORPHAN_WRITE_GAP_MS = 200;
-/**
- * 旧版被删除工作区会话的归组标识（虚拟分组，不写入 workspace.json）。
- * 新版会话列表自带「归档」分组收纳这些会话，不再改写会话记录。
- */
-const REMOVED_ID = 'xdb-removed-workspaces';
-const REMOVED_LABEL = '已删除工作区';
-/** 旧版应用对无主会话分组的默认标签与角标（插件启用时改名为 REMOVED_LABEL 并移除角标）。 */
-const ORPHAN_LABEL = '工作区不可用';
-const ORPHAN_CHIP_TEXT = '本机不可用';
+/** 连续删除多个会话之间的间隔，避免形成写入风暴 */
+const SESSION_DELETE_GAP_MS = 200;
 const DELETE_BTN_CLASS = 'xdb--WSDeleteBtn';
 const DELETE_ATTR = 'data-ws-delete';
 /** 本插件给 DOM 打的「已接线 / 已设可拖拽」标记；卸载时连同监听一起清掉，避免重载后重复接线。 */
@@ -106,8 +37,10 @@ const DRAG_WIRED_ATTR = 'data-ws-drag-wired';
 const DROP_WIRED_ATTR = 'data-ws-drop-wired';
 const DRAGGABLE_ATTR = 'data-ws-draggable';
 const DROP_TARGET_CLASS = 'xdb--WSDropTarget';
-/** 新版会话列表内置的「归档」分组键：收纳所属工作区已移除的会话，不是真实工作区，不可作为放置目标。 */
+/** 会话列表内置的「归档」分组键：收纳所属工作区已移除的会话，不是真实工作区，不可作为放置目标。 */
 const ARCHIVE_KEY = 'workspace-archive';
+/** Vault 工作区的固定 ID（WorkspaceManager.getWorkspaces 首项），不可删除 */
+const VAULT_ID = 'vault';
 
 const TRASH_SVG = [
   '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"',
@@ -125,67 +58,59 @@ function describeError(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-export default class WorkspaceManagementPlugin extends Plugin {
-  static inject = ['workspaceManager', 'sessionManager', 'appDataManager', 'eventBus'] as const;
+function workspaceIdOf(session: SessionData): string | undefined {
+  const value = (session as SessionWorkspaceField).workspaceId;
+  return typeof value === 'string' && value.length > 0 ? value : undefined;
+}
+
+export default class WorkspaceManagementPlugin extends Plugin<typeof INJECT> {
+  static inject = INJECT;
 
   private store!: SettingsStore<PluginSettings>;
-  private wm!: WorkspaceManagerApi;
-  private sm!: SessionManagerApi;
-  private fa!: WorkspaceFileApi;
-  private appData!: AppDataManagerApi;
-  private eventBus?: EventBusApi;
-  /** 带退级的会话删除（sessionManager.delete 失败时永久删文件夹并补发 session.removed），见 kit createSessionRemover */
+  /** 带退级的会话删除（sessionManager.delete 失败时永久删文件夹并补发 session.data.removed），见 kit createSessionRemover */
   private removeSession!: SessionRemover;
   private observer: MutationObserver | null = null;
-  private releaseWorkspace: (() => void) | undefined;
-  private releaseSettings: (() => void) | undefined;
+  private readonly releases: Array<() => void> = [];
   /** 本实例挂载的全部 DOM 监听共用此信号：卸载时一次移除，避免重载后旧实例监听残留 */
   private readonly domAbort = new AbortController();
   /** 删除确认弹窗的关闭函数：卸载时关掉它，避免弹窗与挂起的删除流程残留 */
   private closeModal: (() => void) | null = null;
   private draggedSessionId: string | null = null;
-  private removedRelabeled = false;
-  private migrateTimer: ReturnType<typeof setTimeout> | null = null;
 
   /** 当前设置（按需读取，设置页改动即时生效） */
   private get settings(): PluginSettings {
     return this.store?.getSettings() ?? loadSettings(undefined);
   }
 
-  /**
-   * 旧版应用：没有公开 workspaceManager.delete，会话列表也没有「归档」分组，
-   * 需要插件自己改写注册表、把无主会话归入虚拟分组并改标签。新版全部交给官方语义。
-   */
-  private get legacy(): boolean {
-    return !this.wm || typeof this.wm.delete !== 'function';
+  private get wm(): WorkspaceManager {
+    return this.dependencies.workspaceManager;
+  }
+
+  private get sm(): SessionManagerApi {
+    return this.dependencies.sessionManager;
+  }
+
+  /** Vault 工作区的文件 API（会话目录位于 Vault 内，由 appDataManager 解析） */
+  private get vaultFiles() {
+    return this.wm.getWorkspaceFileApi(undefined);
   }
 
   /**
-   * 会话目录（相对 Vault 根）。不缓存：每次由 appDataManager 按当前 AI 基础目录配置解析，
-   * 用户改动 aiBaseFolder 后无需重载插件即可跟随。
+   * 会话目录（vault:/ 绝对路径）。不缓存：每次由 appDataManager 按当前 AI 基础目录配置解析，
+   * 用户改动数据目录后无需重载插件即可跟随。
    */
-  private get sessionsRel(): string {
-    return this.appData.path('sessions');
+  private get sessionsDir(): string {
+    return this.dependencies.appDataManager.path('sessions');
   }
 
   async onResolving(): Promise<void> {
     this.store = new SettingsStore(this.api, loadSettings(await this.api.readData()), loadSettings);
     this.mountSettings();
-
-    const wm = this.dependencies['workspaceManager'] as WorkspaceManagerApi | undefined;
-    const sm = this.dependencies['sessionManager'] as SessionManagerApi | undefined;
-    const appData = this.dependencies['appDataManager'] as AppDataManagerApi | undefined;
-    if (!wm || !sm || !appData) return;
-    this.wm = wm;
-    this.sm = sm;
-    this.fa = wm.getWorkspaceFileApi();
-    this.appData = appData;
-    this.eventBus = this.dependencies['eventBus'] as EventBusApi | undefined;
     this.removeSession = createSessionRemover({
-      sessionManager: sm,
-      fileApi: this.fa,
-      sessionsDir: () => this.sessionsRel,
-      eventBus: this.eventBus,
+      sessionManager: this.sm,
+      fileApi: this.vaultFiles,
+      sessionsDir: () => this.sessionsDir,
+      eventBus: this.dependencies.eventBus as EventBusApi,
       signal: this.api.signal,
       warn: (message, error) => console.warn(`[workspace-management] ${message}`, error),
     });
@@ -195,44 +120,28 @@ export default class WorkspaceManagementPlugin extends Plugin {
     });
     this.observer.observe(document.body, { childList: true, subtree: true });
 
-    // workspaces.changed 在每次成功变更（增删改/排序）后发布一次；旧版快照里的 workspace.changed 并不存在。
-    this.releaseWorkspace = wm.on('workspaces.changed', () => this.scan());
+    // workspaces.changed 在每次成功变更（增删改/排序）后发布一次
+    this.releases.push(this.wm.on('workspaces.changed', () => this.scan()));
     // 设置改动即时生效：按当前开关补齐或撤销各功能的 DOM 痕迹
-    this.releaseSettings = this.store.subscribe(() => this.scan());
+    this.releases.push(this.store.subscribe(() => this.scan()));
 
     this.scan();
   }
 
-  /** 启动完成后错峰执行无主会话合并（仅旧版，见 ORPHAN_MIGRATE_DELAY_MS） */
-  onApplicationReady(): void {
-    if (!this.wm || !this.legacy || this.migrateTimer != null) return;
-    this.migrateTimer = setTimeout(() => {
-      this.migrateTimer = null;
-      void this.migrateOrphans();
-    }, ORPHAN_MIGRATE_DELAY_MS);
-  }
-
   async onDisposing(): Promise<void> {
-    if (this.migrateTimer != null) clearTimeout(this.migrateTimer);
-    this.migrateTimer = null;
     this.domAbort.abort();
     this.closeModal?.();
     this.observer?.disconnect();
     this.observer = null;
-    this.releaseWorkspace?.();
-    this.releaseWorkspace = undefined;
-    this.releaseSettings?.();
-    this.releaseSettings = undefined;
+    for (const release of this.releases.splice(0)) release();
     this.removeDeleteButtons();
     this.unwireDragDrop();
     document.querySelectorAll(`[${DRAG_WIRED_ATTR}]`).forEach((el) => delete (el as HTMLElement).dataset.wsDragWired);
     document.querySelectorAll(`[${DROP_WIRED_ATTR}]`).forEach((el) => delete (el as HTMLElement).dataset.wsDropWired);
-    // 恢复"已删除工作区"分组的默认标签与角标：标签是插件 DOM 改动，禁用后应回到应用默认，避免残留。
-    this.restoreRemovedBranch();
   }
 
   private mountSettings(): void {
-    const api: PluginContext = this.api;
+    const api = this.api;
     const Form = createReactView((input: { store: SettingsStore<PluginSettings>; app: AiApp; manifest: PluginManifest }) =>
       createElement(WorkspaceManagementSettingsView, input),
     );
@@ -243,7 +152,6 @@ export default class WorkspaceManagementPlugin extends Plugin {
 
   /** 按当前设置补齐/撤销各功能：开 → 注入；关 → 立即清掉对应 DOM 痕迹，无需重载 */
   private scan(): void {
-    if (!this.wm) return;
     const settings = this.settings;
     if (settings.enableDelete) {
       this.cleanupStaleButtons();
@@ -251,7 +159,6 @@ export default class WorkspaceManagementPlugin extends Plugin {
     } else {
       this.removeDeleteButtons();
     }
-    if (this.legacy) this.relabelRemovedBranch();
     if (settings.enableDragDrop) this.wireDragDrop();
     else this.unwireDragDrop();
   }
@@ -263,7 +170,7 @@ export default class WorkspaceManagementPlugin extends Plugin {
   /** 删除已失效工作区的删除按钮（含被删工作区残留的 disabled 按钮）。 */
   private cleanupStaleButtons(): void {
     const deletable = new Set(
-      this.wm.getWorkspaces().filter((w) => w.id !== 'vault' && w.id !== REMOVED_ID).map((w) => w.id),
+      this.wm.getWorkspaces().filter((w) => w.id !== VAULT_ID).map((w) => w.id),
     );
     document.querySelectorAll<HTMLElement>(`[${DELETE_ATTR}]`).forEach((btn) => {
       if (!deletable.has(btn.getAttribute(DELETE_ATTR) ?? '')) btn.remove();
@@ -274,7 +181,7 @@ export default class WorkspaceManagementPlugin extends Plugin {
     const branches = document.querySelectorAll<HTMLElement>('.xdb--SessionWorkspaceBranch');
     for (const branch of branches) {
       const name = branch.getAttribute('aria-label');
-      if (!name || name === REMOVED_LABEL) continue;
+      if (!name) continue;
       const actions = branch.querySelector<HTMLElement>('.xdb--SessionWorkspaceActions');
       if (!actions || actions.querySelector(`[${DELETE_ATTR}]`)) continue;
       const ws = this.findDeletable(branch, name);
@@ -288,7 +195,7 @@ export default class WorkspaceManagementPlugin extends Plugin {
     const byId = key.startsWith('workspace:') ? key.slice('workspace:'.length) : null;
     return this.wm
       .getWorkspaces()
-      .find((w) => w.id !== 'vault' && w.id !== REMOVED_ID && (byId !== null ? w.id === byId : w.name === name));
+      .find((w) => w.id !== VAULT_ID && (byId !== null ? w.id === byId : w.name === name));
   }
 
   private appendDeleteButton(actions: HTMLElement, ws: WorkspaceData): void {
@@ -317,39 +224,6 @@ export default class WorkspaceManagementPlugin extends Plugin {
     actions.appendChild(btn);
   }
 
-  /** 把虚拟"已删除工作区"分组的标签改名并去掉"本机不可用"标记（仅旧版）。 */
-  private relabelRemovedBranch(): void {
-    const branch = document.querySelector<HTMLElement>(
-      `[data-session-id="workspace:${REMOVED_ID}"]`,
-    );
-    if (!branch) return;
-    const label = branch.querySelector('.xdb--SessionListLabel');
-    const chip = branch.querySelector('.xdb--Chip');
-    if ((label && label.textContent !== REMOVED_LABEL) || chip) this.removedRelabeled = true;
-    if (label && label.textContent !== REMOVED_LABEL) label.textContent = REMOVED_LABEL;
-    chip?.remove();
-  }
-
-  /** 插件禁用时恢复"已删除工作区"分组的默认标签与"本机不可用"角标，避免 DOM 改动残留（仅旧版）。 */
-  private restoreRemovedBranch(): void {
-    if (!this.removedRelabeled) return;
-    this.removedRelabeled = false;
-    const branch = document.querySelector<HTMLElement>(
-      `[data-session-id="workspace:${REMOVED_ID}"]`,
-    );
-    if (!branch) return;
-    const label = branch.querySelector('.xdb--SessionListLabel');
-    if (label && label.textContent === REMOVED_LABEL) label.textContent = ORPHAN_LABEL;
-    if (label && !branch.querySelector('.xdb--Chip')) {
-      const chip = label.ownerDocument.createElement('span');
-      chip.setAttribute('data-variant', 'plain');
-      chip.setAttribute('data-color', 'warning');
-      chip.className = 'xdb--Chip';
-      chip.textContent = ORPHAN_CHIP_TEXT;
-      label.after(chip);
-    }
-  }
-
   // ===== 删除工作区（设置项 enableDelete，默认关闭） =====
 
   private async handleDelete(ws: WorkspaceData, btn: HTMLButtonElement): Promise<void> {
@@ -359,29 +233,18 @@ export default class WorkspaceManagementPlugin extends Plugin {
     btn.disabled = true;
     const failures: string[] = [];
     try {
-      if (!(await this.unregisterWorkspace(ws))) {
-        btn.disabled = false;
-        return;
-      }
-      // 新版「仅删除工作区」与官方一致：会话不动，由会话列表自动归入「归档」分组。
-      if (decision === 'workspace' && !this.legacy) return;
+      await this.wm.delete(ws.id);
+      // 「仅删除工作区」与官方一致：会话不动，由会话列表自动归入「归档」分组。
+      if (decision === 'workspace') return;
       const sessions = await this.sm.list();
-      const affected = sessions.filter((session) => session.workspaceId === ws.id);
-      for (const session of affected) {
+      const affected = sessions.filter((session) => workspaceIdOf(session) === ws.id);
+      for (const [index, session] of affected.entries()) {
         if (this.api.signal.aborted) break;
+        if (index > 0) await abortableDelay(SESSION_DELETE_GAP_MS, this.api.signal);
         const label = session.title || session.id;
-        try {
-          if (decision === 'withSessions') {
-            // 连同会话一起删除：kit 删除器负责退级（trash 不可用时永久删文件夹）与补发 session.removed。
-            const result = await this.removeSession(session.id);
-            if (!result.ok) failures.push(`${label}: ${describeError(result.error)}`);
-          } else {
-            // 旧版仅删除工作区：会话归入虚拟"已删除工作区"分组。
-            await this.setSessionWorkspace(session.id, REMOVED_ID);
-          }
-        } catch (error) {
-          failures.push(`${label}: ${describeError(error)}`);
-        }
+        // kit 删除器负责退级（trash 不可用时永久删文件夹）与补发 session.data.removed
+        const result = await this.removeSession(session.id);
+        if (!result.ok) failures.push(`${label}: ${describeError(result.error)}`);
       }
     } catch (error) {
       console.error('[workspace-management] 删除工作区失败', error);
@@ -390,32 +253,9 @@ export default class WorkspaceManagementPlugin extends Plugin {
       return;
     }
     if (failures.length) {
-      console.warn('[workspace-management] 部分会话处理失败', failures);
-      window.alert(`工作区已删除，但部分会话处理失败：\n${failures.slice(0, 5).join('\n')}`);
+      console.warn('[workspace-management] 部分会话删除失败', failures);
+      window.alert(`工作区已删除，但部分会话删除失败：\n${failures.slice(0, 5).join('\n')}`);
     }
-  }
-
-  /**
-   * 移除工作区注册。新版 workspaceManager 提供公开 delete（官方「删除工作区」入口同一路径），
-   * 优先使用；旧版无此接口时退回「直接改写应用配置文件 + 让其重新加载」。
-   * @returns 是否确实移除了注册（旧版路径下注册本就不存在时为 false）
-   */
-  private async unregisterWorkspace(ws: WorkspaceData): Promise<boolean> {
-    if (!this.legacy) {
-      await this.wm.delete!(ws.id);
-      return true;
-    }
-    let changed = false;
-    await this.fa.process(CONFIG_PATH, (current) => {
-      const list = current ? (JSON.parse(current) as WorkspaceData[]) : [];
-      const updated = list.filter((item) => item.id !== ws.id);
-      if (updated.length === list.length) return undefined;
-      changed = true;
-      return JSON.stringify(updated, null, 2);
-    });
-    // 始终刷新工作区注册，即使后续会话处理失败，避免工作区残留在状态里。
-    if (changed) await this.wm.load();
-    return changed;
   }
 
   /**
@@ -473,14 +313,7 @@ export default class WorkspaceManagementPlugin extends Plugin {
         return button;
       };
       actions.appendChild(makeButton('cancel', '取消'));
-      actions.appendChild(
-        makeButton(
-          'workspace',
-          this.legacy ? '仅删除工作区（会话归入已删除工作区）' : '仅删除工作区（会话移到「归档」）',
-          '',
-          'soft',
-        ),
-      );
+      actions.appendChild(makeButton('workspace', '仅删除工作区（会话移到「归档」）', '', 'soft'));
       actions.appendChild(makeButton('withSessions', '连同会话一起删除', 'xdb--WSDeleteConfirm', 'solid', 'danger'));
       modal.append(title, body, actions);
       backdrop.appendChild(modal);
@@ -494,40 +327,22 @@ export default class WorkspaceManagementPlugin extends Plugin {
     });
   }
 
-  // ===== 无主会话合并（仅旧版） =====
-
-  /** 合并所有无主会话（workspaceId 已不在注册中）到虚拟分组。 */
-  private async migrateOrphans(): Promise<void> {
-    try {
-      const registered = new Set(this.wm.getWorkspaces().map((w) => w.id));
-      const sessions = await this.sm.list();
-      const orphans = sessions.filter((s) => {
-        const wid = s.workspaceId;
-        return !!wid && wid !== 'vault' && wid !== REMOVED_ID && !registered.has(wid);
-      });
-      for (const session of orphans) {
-        if (this.api.signal.aborted) break;
-        await this.setSessionWorkspace(session.id, REMOVED_ID);
-        await abortableDelay(ORPHAN_WRITE_GAP_MS, this.api.signal);
-      }
-    } catch (error) {
-      if (!this.api.signal.aborted) {
-        console.error('[workspace-management] 合并无主会话失败', error);
-      }
-    }
-  }
+  // ===== 拖拽改归属（设置项 enableDragDrop） =====
 
   /**
-   * 直接改写会话记录里的 workspaceId（应用禁止通过 Session.update 修改，但会侦测本文件的变更并重新分组）。
-   * 用 process 在同一把路径锁内完成「读-改-写」：应用随时可能保存 title/status 到同一文件，
-   * 分开的 readText + write 会把中间的应用写入覆盖掉。记录缺失时静默跳过。
-   * 瞬时文件错误（Windows 并发 rename 的 EPERM/EBUSY）按退避重试。
+   * 修改会话所属工作区。优先走 sessionManager.update（workspaceId 是扩展字段，由 SessionManager 合并持久化），
+   * 写后回读确认；未被接受时退回直接改写会话记录文件（应用会侦测该文件变更并重新分组）。
+   * 文件路径用 process 在同一把路径锁内完成「读-改-写」：应用随时可能保存 title/status 到同一文件，
+   * 分开的 readText + write 会把中间的应用写入覆盖掉。瞬时文件错误（Windows 并发 rename 的 EPERM/EBUSY）按退避重试。
    */
   private async setSessionWorkspace(sessionId: string, workspaceId: string): Promise<void> {
-    const file = `${this.sessionsRel}/${sessionId}/session.json`;
+    await this.sm.update(sessionId, { workspaceId });
+    const latest = await this.sm.getById(sessionId).catch(() => null);
+    if (latest && workspaceIdOf(latest) === workspaceId) return;
+    const file = `${this.sessionsDir}/${sessionId}/session.json`;
     await withFsRetry(
       () =>
-        this.fa.process(file, (current) => {
+        this.vaultFiles.process(file, (current) => {
           if (current === undefined) return undefined;
           const data = JSON.parse(current) as { workspaceId?: string; [key: string]: unknown };
           if (data.workspaceId === workspaceId) return undefined;
@@ -537,8 +352,6 @@ export default class WorkspaceManagementPlugin extends Plugin {
       { signal: this.api.signal },
     );
   }
-
-  // ===== 拖拽改归属（设置项 enableDragDrop） =====
 
   private wireDragDrop(): void {
     const signal = this.domAbort.signal;
@@ -628,7 +441,7 @@ export default class WorkspaceManagementPlugin extends Plugin {
       await this.setSessionWorkspace(sessionId, workspaceId);
     } catch (error) {
       console.error('[workspace-management] 移动会话失败', error);
-      window.alert(`移动会话失败：${error instanceof Error ? error.message : String(error)}`);
+      window.alert(`移动会话失败：${describeError(error)}`);
     } finally {
       this.draggedSessionId = null;
     }

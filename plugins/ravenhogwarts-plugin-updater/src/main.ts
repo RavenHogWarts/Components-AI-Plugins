@@ -1,5 +1,5 @@
 import { Plugin } from '@obsidian-components/ai-api';
-import type { FileApi, HttpClient, PluginInfo, PluginManager } from '@obsidian-components/ai-api';
+import type { PluginInfo } from '@obsidian-components/ai-api';
 import { createElement } from 'react';
 import { createReactView, mountSettingsView, SettingsStore } from 'ai-plugin-kit';
 import { PackageInstaller } from './installer';
@@ -11,6 +11,8 @@ import { parseGithubRepo, pickFromReleases, UpdateSource, type ReleaseCache } fr
 import { UpdateStore } from './store';
 import { createUi, type Ui } from './ui';
 
+const INJECT = ['pluginManager', 'httpClient', 'files'] as const;
+
 /** 启动后延迟自动检查：避开应用启动期的批量读写，也不拖慢启动。 */
 const AUTO_CHECK_DELAY_MS = 5000;
 
@@ -20,30 +22,26 @@ const SettingsForm = createReactView<SettingsInput>((input) =>
 
 type AvailableEntry = Extract<ReturnType<UpdateStore['get']>, { state: 'available' }>;
 
-export default class PluginUpdaterPlugin extends Plugin {
-  static inject = ['pluginManager', 'httpClient', 'files'] as const;
+export default class PluginUpdaterPlugin extends Plugin<typeof INJECT> {
+  static inject = INJECT;
 
-  private pm!: PluginManager;
   private readonly store = new UpdateStore();
   private preferences!: SettingsStore<UpdateSettings>;
   private source!: UpdateSource;
   private installer!: PackageInstaller;
   private ui!: Ui;
   private buttons!: ListButtons;
-  private releasePlugins?: () => void;
-  private releasePreferences?: () => void;
+  private releases: (() => void)[] = [];
   private readyTimer?: ReturnType<typeof setTimeout>;
   /** 未声明 updateUrl、但在默认源里能找到发布包的插件名；由最近一次全量检查得出 */
   private implicit = new Set<string>();
+  /** 最近一次 pluginManager.list() 的快照。list 是异步的，而按钮注入与设置视图需要同步读取 */
+  private plugins: readonly PluginInfo[] = [];
 
   async onResolving(): Promise<void> {
-    const pm = this.dependencies['pluginManager'] as PluginManager | undefined;
-    const http = this.dependencies['httpClient'] as HttpClient | undefined;
-    const files = this.dependencies['files'] as FileApi | undefined;
-    if (!pm || !http || !files) return;
-    this.pm = pm;
-    this.source = new UpdateSource(http);
-    this.installer = new PackageInstaller(http, files);
+    const { pluginManager, httpClient, files } = this.dependencies;
+    this.source = new UpdateSource(httpClient);
+    this.installer = new PackageInstaller(httpClient, files);
     this.ui = createUi();
 
     // 默认源的缺省值取本插件清单声明的仓库；用户清空（存成 ""）后保持关闭
@@ -56,6 +54,7 @@ export default class PluginUpdaterPlugin extends Plugin {
     });
     this.preferences = new SettingsStore<UpdateSettings>(this.api, parse(await this.api.readData()), parse);
 
+    this.plugins = await pluginManager.list();
     this.buttons = new ListButtons({
       tracked: () => this.tracked(),
       store: this.store,
@@ -63,13 +62,17 @@ export default class PluginUpdaterPlugin extends Plugin {
     });
     this.buttons.start();
 
-    // 重载后清单版本变化，列表行重渲染，需重新匹配并刷新按钮状态
-    this.releasePlugins = this.pm.on('plugin.updated', () => this.buttons.scan());
+    // 插件增删、重载后清单版本变化（列表行重渲染）都要重新匹配并刷新按钮状态
+    for (const event of ['plugin.added', 'plugin.updated', 'plugin.removed'] as const) {
+      this.releases.push(pluginManager.on(event, () => void this.refreshPlugins()));
+    }
     // 默认源变化会改变哪些插件受管，立即重新检查
-    this.releasePreferences = this.preferences.subscribe(() => {
-      this.implicit = new Set();
-      void this.checkAll();
-    });
+    this.releases.push(
+      this.preferences.subscribe(() => {
+        this.implicit = new Set();
+        void this.checkAll();
+      }),
+    );
 
     mountSettingsView<SettingsInput>(this.api, SettingsForm, () => ({
       store: this.store,
@@ -91,19 +94,24 @@ export default class PluginUpdaterPlugin extends Plugin {
   async onDisposing(): Promise<void> {
     if (this.readyTimer != null) clearTimeout(this.readyTimer);
     this.readyTimer = undefined;
-    this.releasePlugins?.();
-    this.releasePlugins = undefined;
-    this.releasePreferences?.();
-    this.releasePreferences = undefined;
+    for (const release of this.releases.splice(0)) release();
     this.buttons?.destroy();
     this.ui?.destroy();
   }
 
+  /** 重新读取插件清单快照并让列表按钮重新匹配 */
+  private async refreshPlugins(): Promise<void> {
+    const plugins = await this.dependencies.pluginManager.list();
+    if (this.api.signal.aborted) return;
+    this.plugins = plugins;
+    this.buttons?.scan();
+  }
+
   /** 受管插件：清单声明了 updateUrl，或被默认源收录 */
-  private tracked(): PluginInfo[] {
-    return this.pm
-      .list()
-      .filter((info) => isExternal(info) && (readUpdateUrl(info.manifest) !== undefined || this.implicit.has(info.manifest.name)));
+  private tracked(): readonly PluginInfo[] {
+    return this.plugins.filter(
+      (info) => isExternal(info) && (readUpdateUrl(info.manifest) !== undefined || this.implicit.has(info.manifest.name)),
+    );
   }
 
   /** 默认更新源；只有 GitHub 仓库地址才能枚举发布包，其他形态不参与兜底 */
@@ -113,7 +121,8 @@ export default class PluginUpdaterPlugin extends Plugin {
   }
 
   private async checkAll(): Promise<void> {
-    const externals = this.pm.list().filter(isExternal);
+    await this.refreshPlugins();
+    const externals = this.plugins.filter(isExternal);
     if (externals.length === 0 || this.store.getSnapshot().busy) return;
     const signal = this.api.signal;
     const fallback = this.fallbackSource();
@@ -169,6 +178,7 @@ export default class PluginUpdaterPlugin extends Plugin {
 
   /** 列表按钮 / 设置视图入口：未检查或已过期则先检查，再按结果提示或进入更新确认。 */
   private async activate(name: string): Promise<void> {
+    await this.refreshPlugins();
     const info = this.tracked().find((item) => item.manifest.name === name);
     if (!info) return;
     let entry = this.store.get(name);
@@ -206,8 +216,11 @@ export default class PluginUpdaterPlugin extends Plugin {
     this.store.set(name, { state: 'updating', latest: entry.latest });
     try {
       await this.installer.install(info, entry.url, this.api.signal, entry.updateUrl);
-      await this.pm.reload(name);
-      // 自更新：reload 已结束本次加载，后续状态由新实例负责，不得再触碰旧 store/DOM
+      // 新契约没有 reload：文件变更后须先 disable 再 enable，同一插件的控制操作按顺序 await。
+      // 自更新时 disable 会中止本插件的 signal，但 enable 仍必须执行，否则插件停留在禁用状态
+      await this.dependencies.pluginManager.disable(name);
+      await this.dependencies.pluginManager.enable(name);
+      // 自更新：本次加载已结束，后续状态由新实例负责，不得再触碰旧 store/DOM
       if (this.api.signal.aborted) return;
       this.store.set(name, { state: 'up-to-date', latest: entry.latest, checkedAt: Date.now() });
       this.ui.toast(`${BRAND}：${displayNameOf(info)} 已更新到 v${entry.latest}`, 'success');
@@ -219,4 +232,3 @@ export default class PluginUpdaterPlugin extends Plugin {
     }
   }
 }
-

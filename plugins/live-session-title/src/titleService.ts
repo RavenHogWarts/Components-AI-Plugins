@@ -1,7 +1,6 @@
 import type {
-  EventBusApi,
-  ModelProviderManager,
-  SessionManager,
+  ModelProviderManagerApi,
+  SessionManagerApi,
   TranscriptFactory,
 } from '@obsidian-components/ai-api';
 import { abortableDelay, withFsRetry } from 'ai-plugin-kit';
@@ -10,9 +9,8 @@ import { isExcluded, type PluginSettings } from './settings';
 import { collectHistory } from './text';
 
 export interface TitleServiceDeps {
-  eventBus: EventBusApi;
-  sessionManager: SessionManager;
-  modelProviderManager: ModelProviderManager;
+  sessionManager: SessionManagerApi;
+  modelProviderManager: ModelProviderManagerApi;
   transcriptFactory: TranscriptFactory;
   /** 内置 auto-session-title 是否启用；启用时首轮标题由其负责 */
   isBuiltinTitleEnabled: () => boolean;
@@ -21,18 +19,18 @@ export interface TitleServiceDeps {
 type Timer = ReturnType<typeof setTimeout>;
 
 /** 内置 auto-session-title 监听的回合结束事件：这些时刻应用会集中持久化 session 文件 */
-const TURN_END_TYPES: ReadonlySet<string> = new Set(['turn.completed', 'turn.cancelled', 'session.error']);
+const TURN_END_TYPES = ['turn.completed', 'turn.cancelled', 'turn.error'] as const;
 
 function hasTitle(data: { title?: string }): boolean {
   return (data.title ?? '').trim().length > 0;
 }
 
 /**
- * 监听事件总线的 session.updated，按会话防抖后：
- * 校验空闲 / 排除规则 / 首轮让位 / 本运行期有回合结束 / 内容游标前进 → 调模型生成标题 → 等静默窗口 → session.update 写回。
+ * 监听会话记录保存事件（session.data.updated），按会话防抖后：
+ * 校验空闲 / 排除规则 / 首轮让位 / 本运行期有回合结束 / 内容游标前进 → 调模型生成标题 → 等静默窗口 → sessionManager.update 写回。
  *
  * 防循环：以转写游标（transcript.cursor）判重——我们自己写入标题虽然也会触发
- * session.updated，但游标未前进，直接跳过。判重表不持久化：跨重启后靠「是否观察到回合结束」把关，
+ * session.data.updated，但游标未前进，直接跳过。判重表不持久化：跨重启后靠「是否观察到回合结束」把关，
  * 打开旧会话不会触发重写。
  *
  * 与内置 auto-session-title 共存：内置只在首轮（标题为空）于 turn.completed 后写一次；
@@ -43,7 +41,7 @@ export class TitleService {
   private readonly inflight = new Set<string>();
   private readonly lastCursor = new Map<string, number>();
   private readonly turnEndedAt = new Map<string, number>();
-  private releaseBus?: () => void;
+  private readonly releases: (() => void)[] = [];
 
   constructor(
     private readonly deps: TitleServiceDeps,
@@ -52,20 +50,21 @@ export class TitleService {
   ) {}
 
   start(): void {
-    this.releaseBus = this.deps.eventBus.subscribe((message) => {
-      const sessionId = message.sessionId;
-      if (typeof sessionId !== 'string') return;
-      if (message.type === 'session.updated') {
-        this.schedule(sessionId);
-      } else if (TURN_END_TYPES.has(message.type)) {
-        this.turnEndedAt.set(sessionId, Date.now());
-      }
-    });
+    const { sessionManager } = this.deps;
+    this.releases.push(
+      sessionManager.on('session.data.updated', ({ sessionId }) => this.schedule(sessionId)),
+    );
+    for (const type of TURN_END_TYPES) {
+      this.releases.push(
+        sessionManager.on(type, ({ sessionId }) => {
+          this.turnEndedAt.set(sessionId, Date.now());
+        }),
+      );
+    }
   }
 
   dispose(): void {
-    this.releaseBus?.();
-    this.releaseBus = undefined;
+    for (const release of this.releases.splice(0)) release();
     for (const timer of this.timers.values()) clearTimeout(timer);
     this.timers.clear();
     this.turnEndedAt.clear();
@@ -98,16 +97,16 @@ export class TitleService {
       }
       // 只在空闲（当前轮次已结束）时更新，避免生成中途反复触发
       if (session.status !== 'idle') return;
-      if (isExcluded(session.data, settings)) return;
-      // 只更新本插件运行期内观察到回合结束的会话：打开/切换旧会话同样会广播 session.updated，
+      if (isExcluded(session, settings)) return;
+      // 只更新本插件运行期内观察到回合结束的会话：打开/切换旧会话同样会保存会话记录，
       // 不区分的话会在打开时凭空重写标题，并与应用的加载读取撞车（EPERM）。新回合结束后自然放行。
       if (!this.turnEndedAt.has(sessionId)) return;
       // 首轮让位：内置标题插件会在 turn.completed 后写入首个标题；内置未启用时仍由本插件兜底
-      if (settings.deferFirstTitle && !hasTitle(session.data) && this.deps.isBuiltinTitleEnabled()) return;
+      if (settings.deferFirstTitle && !hasTitle(session) && this.deps.isBuiltinTitleEnabled()) return;
 
       let transcript;
       try {
-        transcript = this.deps.transcriptFactory.create(session);
+        transcript = await this.deps.transcriptFactory.create(sessionId);
       } catch {
         return; // 无法解释事件时跳过，等待下次更新
       }
@@ -141,7 +140,7 @@ export class TitleService {
   }
 
   /**
-   * 写回标题。每次尝试都重读最新记录并仅在空闲时合并，避免用过期数据覆盖新内容。
+   * 写回标题。每次尝试都重读最新记录并仅在空闲时更新，避免把过期状态写回。
    * 回合结束后先等静默窗口：应用的状态持久化与内置标题写入都集中在该时刻，
    * Windows 下并发 rename 同一 session.json 会触发 EPERM；残余的瞬时错误再按退避重试。
    */
@@ -151,10 +150,11 @@ export class TitleService {
         await this.waitQuiet(sessionId, settings.quietMs);
         const latest = await this.deps.sessionManager.getById(sessionId);
         if (!latest || latest.status !== 'idle') return;
-        if (title === latest.data.title) return;
+        if (title === latest.title) return;
 
         this.signal.throwIfAborted();
-        await latest.update({ ...latest.data, title });
+        // 新契约按字段 patch（由 SessionManager 合并最新记录），不再回写整份会话数据
+        await this.deps.sessionManager.update(sessionId, { title });
       },
       { signal: this.signal },
     );

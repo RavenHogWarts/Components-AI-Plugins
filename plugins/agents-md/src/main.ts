@@ -1,28 +1,30 @@
 import { createElement } from 'react';
 import { Plugin } from '@obsidian-components/ai-api';
-import type { AiApp, MessageTransformer, PluginContext, PluginManifest } from '@obsidian-components/ai-api';
+import type { AiApp, Dependencies, MessageTransformer, PluginContext, PluginManifest } from '@obsidian-components/ai-api';
 import { createReactView, createWorkspaceGuideTransformer, mountSettingsView, SettingsStore } from 'ai-plugin-kit';
 import type { WorkspaceFileAccess } from 'ai-plugin-kit';
 import { loadSettings, DEFAULT_SETTINGS, type PluginSettings } from './settings';
 import { AgentsMdSettingsView } from './settingsView';
 
+const INJECT = ['workspaceManager'] as const;
+
 /** 文件读取 Agent 工具名（由 plugin.file-read-tools 提供，支持 path/offset/limit）。 */
 const READ_TOOL_NAME = 'read_file';
 
-export default class AgentsMdPlugin extends Plugin {
-  static inject = ['workspaceManager'] as const;
+export default class AgentsMdPlugin extends Plugin<typeof INJECT> {
+  static inject = INJECT;
 
   private store?: SettingsStore<PluginSettings>;
   private readonly transformer: MessageTransformer;
 
-  constructor(dependencies: Record<string, unknown>, api: PluginContext) {
+  constructor(dependencies: Dependencies<typeof INJECT>, api: PluginContext) {
     super(dependencies, api);
     // 复用 ai-plugin-kit 的通用“工作区根目录指南注入”能力：
     // 追加到系统指令，只注入前 maxLines 行，其余内容提示用 read_file 按需读取
     this.transformer = createWorkspaceGuideTransformer({
       id: 'agents-md.guide',
       intent: '项目工作指南 AGENTS.md',
-      workspace: dependencies['workspaceManager'] as WorkspaceFileAccess,
+      workspace: dependencies.workspaceManager as WorkspaceFileAccess,
       isEnabled: () => this.store?.getSettings().enabled ?? true,
       filename: () => this.store?.getSettings().filename ?? DEFAULT_SETTINGS.filename,
       maxLines: () => this.store?.getSettings().maxLines ?? DEFAULT_SETTINGS.maxLines,

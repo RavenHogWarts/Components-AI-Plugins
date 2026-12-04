@@ -19,7 +19,7 @@ export interface SessionRemoverOptions {
   fileApi: FileApiLike;
   /** 会话根目录（fileApi 可识别的路径）。每次删除时重新解析，跟随 aiBaseFolder 等设置变化 */
   sessionsDir: () => string;
-  /** 用于补发 session.removed 让会话列表立即刷新；缺省则不补发，列表可能要等重启才消失 */
+  /** 用于补发 session.data.removed 让会话列表立即刷新；缺省则不补发，列表可能要等重启才消失 */
   eventBus?: { publish(message: { type: string; sessionId?: string }): Promise<void> };
   /** 插件卸载信号：中止后停止文件夹删除的重试 */
   signal?: AbortSignal;
@@ -51,7 +51,7 @@ const RECORD_GONE_DELAY_MS = 150;
  * （上游问题，见 docs/upstream/issue-session-delete-file-operation.md）。
  *
  * 策略：先走官方 delete；抛错也不直接上报，而是清理会话文件夹（session.json / events.jsonl / inbox.json 等）
- * 并以 getById 确认记录已消失，最后补发 session.removed。文件夹删除只对 EPERM/EBUSY 等瞬时错误退避重试；
+ * 并以 getById 确认记录已消失，最后补发 session.data.removed。文件夹删除只对 EPERM/EBUSY 等瞬时错误退避重试；
  * 记录最终仍存在才返回 ok=false，由调用方提示用户。
  */
 export function createSessionRemover(options: SessionRemoverOptions): SessionRemover {
@@ -103,7 +103,7 @@ async function recordGone(sessionManager: SessionManagerLike, sessionId: string,
   }
 }
 
-/** 会话列表仅在该事件触发时重新读取并移除行；会话仍存在时发布无害 */
+/** 会话列表在该事件触发时重新读取并移除行（SessionDataRemovedEvent.type）；会话仍存在时发布无害 */
 async function publishRemoved(
   eventBus: SessionRemoverOptions['eventBus'],
   sessionId: string,
@@ -111,8 +111,8 @@ async function publishRemoved(
 ): Promise<void> {
   if (!eventBus) return;
   try {
-    await eventBus.publish({ type: 'session.removed', sessionId });
+    await eventBus.publish({ type: 'session.data.removed', sessionId });
   } catch (error) {
-    warn(`补发 session.removed 失败: ${sessionId}`, error);
+    warn(`补发 session.data.removed 失败: ${sessionId}`, error);
   }
 }

@@ -1,39 +1,35 @@
 import { Plugin } from '@obsidian-components/ai-api';
-import type {
-  AiApp,
-  EventBusApi,
-  ModelProviderManager,
-  PluginManifest,
-  SessionManager,
-  TranscriptFactory,
-} from '@obsidian-components/ai-api';
+import type { AiApp, PluginManifest } from '@obsidian-components/ai-api';
 import { createElement } from 'react';
 import { loadSettings, type PluginSettings } from './settings';
 import { createReactView, mountSettingsView, SettingsStore } from 'ai-plugin-kit';
 import { LiveSessionTitleSettingsView } from './settingsView';
 import { TitleService } from './titleService';
 
-export default class LiveSessionTitlePlugin extends Plugin {
-  static inject = [
-    'eventBus',
-    'sessionManager',
-    'modelProviderManager',
-    'transcriptFactory',
-  ] as const;
+const INJECT = ['sessionManager', 'modelProviderManager', 'transcriptFactory'] as const;
+
+/** 内置的首轮标题插件（plugin.auto-session-title）；按清单名（不带 plugin. 前缀）查询 */
+const BUILTIN_TITLE_PLUGIN = 'auto-session-title';
+
+export default class LiveSessionTitlePlugin extends Plugin<typeof INJECT> {
+  static inject = INJECT;
 
   private store?: SettingsStore<PluginSettings>;
   private titleService?: TitleService;
+  private releaseBuiltin?: () => void;
+  /** 内置标题插件的启用状态。pluginManager.get 是异步的，运行期用事件维护快照供同步读取 */
+  private builtinTitleEnabled = false;
 
   async onResolving(): Promise<void> {
     const { api } = this;
     this.store = new SettingsStore(api, loadSettings(await api.readData()), loadSettings);
+    await this.watchBuiltinTitle();
     this.titleService = new TitleService(
       {
-        eventBus: this.dependencies['eventBus'] as EventBusApi,
-        sessionManager: this.dependencies['sessionManager'] as SessionManager,
-        modelProviderManager: this.dependencies['modelProviderManager'] as ModelProviderManager,
-        transcriptFactory: this.dependencies['transcriptFactory'] as TranscriptFactory,
-        isBuiltinTitleEnabled: () => api.app.pluginManager.get('auto-session-title')?.enabled === true,
+        sessionManager: this.dependencies.sessionManager,
+        modelProviderManager: this.dependencies.modelProviderManager,
+        transcriptFactory: this.dependencies.transcriptFactory,
+        isBuiltinTitleEnabled: () => this.builtinTitleEnabled,
       },
       this.store.getSettings,
       api.signal,
@@ -42,7 +38,22 @@ export default class LiveSessionTitlePlugin extends Plugin {
     this.provideSettingsView(api, this.store);
   }
 
+  /** 读取内置标题插件的启用状态，并跟随其后续变化 */
+  private async watchBuiltinTitle(): Promise<void> {
+    const { pluginManager } = this.api.app;
+    const apply = (info: { enabled: boolean } | undefined): void => {
+      this.builtinTitleEnabled = info?.enabled === true;
+    };
+    apply(await pluginManager.get(BUILTIN_TITLE_PLUGIN));
+    if (this.api.signal.aborted) return;
+    this.releaseBuiltin = pluginManager.on('plugin.updated', ({ pluginName, current }) => {
+      if (pluginName === BUILTIN_TITLE_PLUGIN) apply(current);
+    });
+  }
+
   async onDisposing(): Promise<void> {
+    this.releaseBuiltin?.();
+    this.releaseBuiltin = undefined;
     this.titleService?.dispose();
     this.titleService = undefined;
     this.store = undefined;
