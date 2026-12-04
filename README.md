@@ -142,6 +142,12 @@ Conventional Commits（`feat` / `fix` / `chore` / `docs` / `build` / `refactor`�
 
 [![下载 ai-usage-v0.4.0.zip](https://img.shields.io/github/v/release/RavenHogWarts/Components-AI-Plugins?filter=ai-usage-v*&label=%E4%B8%8B%E8%BD%BD)](https://github.com/RavenHogWarts/Components-AI-Plugins/releases/download/ai-usage-v0.4.0/ai-usage-v0.4.0.zip)
 
+### copilot（v0.1.0）
+
+通过设备授权使用 GitHub Copilot 模型（无用量检查，额度由 ai-usage 插件负责）。
+
+[![下载 copilot-v0.1.0.zip](https://img.shields.io/github/v/release/RavenHogWarts/Components-AI-Plugins?filter=copilot-v*&label=%E4%B8%8B%E8%BD%BD)](https://github.com/RavenHogWarts/Components-AI-Plugins/releases/download/copilot-v0.1.0/copilot-v0.1.0.zip)
+
 ### dev-hot-reload（v0.1.0）
 
 开发工具：部署文件变化时自动重载对应插件，deploy 即时生效

@@ -13,7 +13,7 @@ packages/ai-plugin-kit 共享包（设置 UI/存储/弹层/轮询/格式化/视�
 vendor/ai-api/         @obsidian-components/ai-api 类型声明（npm 未发布；运行时由插件加载器提供）
 templates/plugin/      新插件模板
 scripts/               build-kit（统一构建）/ deploy（复制到目标库）/ release（打包 zip）/ new（脚手架）
-docs/                  离线 API 参考：services-overview.md（72 服务）、api/core-types.md、api/services.md
+docs/                  离线 API 参考：services-overview.md（85 服务）、api/core-types.md、api/services.md、api/symbols.md、api/snapshot.json
 LICENSE / THIRD-PARTY-NOTICES.md / CONTRIBUTING.md   开源协议（MIT）、第三方与授权范围声明、贡献指南
 ```
 
@@ -126,17 +126,20 @@ order：官方项 conversation-agent=-1000、conversation-usage=1000；自己取
 | --- | --- | --- |
 | 监听对话变化 | `eventBus.subscribe`，过滤 `type === 'session.updated'` | 消息含 sessionId |
 | 读/改会话 | `sessionManager.getById(id)` → `session.update({...session.data, title})` | status 非idle时别写 |
-| 直接调 LLM | `modelProviderManager.getModel(ref).generate({messages, signal})` | 无需建会话；messages 用 parts 形式 `{type:'text',text}` |
+| 直接调 LLM | `modelProviderManager.createModelClient({provider, model})` → `.generate({messages, signal})` | provider 为保存的配置名；无需建会话；messages 用 parts 形式 `{type:'text',text}` |
 | 读对话内容 | `transcriptFactory.create(session).nodes` → `close()` | 实测结构：turn→(message/step)→message；`cursor` 单调可做判重 |
-| 模型连接/凭据 | `modelProviderManager.listConnections()` | 字段 `baseUrl/apiKey`（识别供应商、复用凭据） |
+| 模型连接/凭据 | `modelProviderManager.getProviderByName(name)`（或 `getProviders()`） | 配置的 `baseUrl`/`apiKey` 属 provider 自有字段（识别供应商、复用凭据） |
 | HTTP | `app.httpClient.request({url, method, headers})` | 响应 body 为 ArrayBuffer；状态≥400 需自抛 |
 | 注册 Agent 工具 | `toolManager.register({ spec, execute })` | spec.parameters 为 JSON Schema |
 | 定时任务 | `jobManager.saveJob({id,title,instruction,schedule})` | schedule 为 iCalendar 文本 |
 | 打开页面 | `panelViewManager.openView(viewId, params, mode)` | mode: current/tab/split/panel |
 
-- **完整类型**：`vendor/ai-api/index.d.ts`（45KB，IDE 直接补全；覆盖会话/消息/模型/工具/Hook 上下文/中断/MCP/文件/HTTP/界面扩展/xdb 数据库）
-- **方法速查**：`docs/api/services.md`；**类型契约**：`docs/api/core-types.md`；**服务总览（72 个）**：`docs/services-overview.md`；**内置功能与官方插件、设置格式、用量协议**：`docs/api/builtin-plugins.md`
-- 以上为全量离线快照（2026-11-21），一般开发无需联网/无需应用内 Agent。若应用升级后契约变化，在应用内让 Creator Agent 调 `query_services` / `inspect_docs`（按 Service 名或文档 ID）刷新快照
+- **完整类型**：`vendor/ai-api/index.d.ts`（287KB，IDE 直接补全；覆盖会话/消息/模型/工具/Hook 上下文/中断/MCP/文件/HTTP/界面扩展/xdb 数据库）
+- **方法速查**：`docs/api/services.md`；**类型契约**：`docs/api/core-types.md`；**服务总览（85 个）**：`docs/services-overview.md`；**内置功能与官方插件、设置格式、用量协议**：`docs/api/builtin-plugins.md`；**符号索引**：`docs/api/symbols.md`
+- 以上为全量离线快照（2026-12-04 抓取），一般开发无需联网/无需应用内 Agent。若应用升级后契约变化，在应用内按下列流程机械刷新：
+  1. `pnpm --filter <x> build` 前先在应用内运行 `node scripts/snapshot-api.mjs --crawl` 打印的抓取脚本（用 Creator Agent 的 `execute_js` 执行），把每个已注册 Service 与 `inspect_docs` 的全部文档写入 `docs/api/snapshot.json`；
+  2. 回到仓库根执行 `node scripts/snapshot-api.mjs`：由 `snapshot.json` 重新生成 `vendor/ai-api/index.d.ts`、`docs/services-overview.md`、`docs/api/services.md`、`docs/api/symbols.md`；
+  3. 运行 `pnpm -r --no-bail run typecheck` 校验新契约，修复各插件与 kit 后提交（`snapshot.json`/`symbols.md`/生成脚本一并提交，勿删）。
 
 ## 4.5 注释规范
 
