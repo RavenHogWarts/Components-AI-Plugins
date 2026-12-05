@@ -109,6 +109,7 @@ export function AiUsageSettingsView(props: AiUsageViewProps) {
             '- GLM（open.bigmodel.cn / api.z.ai）',
             '- DeepSeek（api.deepseek.com）',
             '- Copilot（GitHub Copilot 连接）',
+            '- ChatGPT（Sign in with ChatGPT 连接：仅登录状态与上次错误，无额度百分比）',
             '- Codex CLI',
           ].join('\n')}
           render={renderMarkdown}
@@ -118,6 +119,7 @@ export function AiUsageSettingsView(props: AiUsageViewProps) {
           description={[
             '- GLM/DeepSeek：复用已配置模型连接的 API Key',
             '- Copilot：复用 GitHub Copilot 插件的授权',
+            '- ChatGPT：读取 ChatGPT 插件的登录快照与错误码（不读取令牌）',
             '- 第三方代理连接：不支持用量查询',
           ].join('\n')}
           render={renderMarkdown}

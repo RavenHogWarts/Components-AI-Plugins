@@ -1,6 +1,6 @@
 /** 从已配置的模型连接中识别支持用量查询的目标 */
 
-export type ProviderKind = 'glm' | 'deepseek' | 'codex' | 'copilot';
+export type ProviderKind = 'glm' | 'deepseek' | 'codex' | 'copilot' | 'chatgpt';
 
 export interface UsageTarget {
   /** 稳定 key：连接名或 'codex' */
@@ -23,6 +23,10 @@ const DEEPSEEK_ENDPOINT = 'https://api.deepseek.com';
 export const COPILOT_TOKEN_SECRET = 'xdb-ai-copilot-access-token';
 /** Copilot 用量查询端点（GitHub 内部接口，需 GitHub 访问令牌） */
 export const COPILOT_USER_URL = 'https://api.github.com/copilot_internal/user';
+/** ChatGPT 插件名：其 data.json 快照经 pluginManager.readData 读取 */
+export const CHATGPT_PLUGIN_NAME = 'chatgpt';
+/** ChatGPT 套餐用量页（SIWC 无额度 API，只能跳转） */
+export const CHATGPT_USAGE_URL = 'https://chatgpt.com/settings/usage';
 
 function hostnameOf(baseUrl: unknown): string | undefined {
   if (typeof baseUrl !== 'string' || baseUrl.length === 0) return undefined;
@@ -59,7 +63,7 @@ export interface ConnectionLike {
   readonly type?: unknown;
 }
 
-/** 分类已配置连接；只返回匹配 GLM / DeepSeek 官方域名且带 Key 的连接，或已添加的 GitHub Copilot 连接 */
+/** 分类已配置连接；只返回匹配 GLM / DeepSeek 官方域名且带 Key 的连接，或已添加的 GitHub Copilot / ChatGPT 连接 */
 export function classifyConnections(connections: readonly unknown[]): UsageTarget[] {
   const targets: UsageTarget[] = [];
   for (const raw of connections) {
@@ -94,6 +98,14 @@ export function classifyConnections(connections: readonly unknown[]): UsageTarge
         key: name,
         kind: 'copilot',
         title: 'Copilot',
+        subtitle: `${name} · ${hostname}`,
+      });
+    } else if (connection.type === 'chatgpt') {
+      // ChatGPT 套餐无额度 API：只展示 chatgpt 插件快照里的连接状态与上次错误码
+      targets.push({
+        key: name,
+        kind: 'chatgpt',
+        title: 'ChatGPT',
         subtitle: `${name} · ${hostname}`,
       });
     }

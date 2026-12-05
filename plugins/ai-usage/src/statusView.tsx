@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { Github, RefreshCw, Sparkles, Terminal, Wallet } from 'lucide-react';
+import { Bot, Github, RefreshCw, Sparkles, Terminal, Wallet } from 'lucide-react';
 import { Popover, formatClock, formatPercent, formatReset, type PollingStore, type SettingsStore } from 'ai-plugin-kit';
 import type { ProviderKind } from './providers';
 import type { PluginSettings } from './settings';
@@ -28,6 +28,8 @@ button:not(.clickable-icon).xdb--AiUsageTrigger:hover,button:not(.clickable-icon
 .xdb--AiUsageCardSub{font-size:11px;opacity:.55}
 .xdb--AiUsageMessage{margin:0;opacity:.85}
 .xdb--AiUsageMessage[data-tone=error]{color:#e05252}
+button:not(.clickable-icon).xdb--AiUsageLink{background:transparent;border:none;box-shadow:none;color:inherit;cursor:pointer;font:inherit;font-size:11px;justify-self:start;padding:0;text-decoration:underline;text-underline-offset:3px}
+button:not(.clickable-icon).xdb--AiUsageLink:hover{opacity:.75}
 .xdb--AiUsageMeter{display:grid;gap:3px}
 .xdb--AiUsageRow{display:flex;gap:12px;justify-content:space-between}
 .xdb--AiUsageLabel{opacity:.6;white-space:nowrap}
@@ -50,6 +52,7 @@ function IconOfKind(kind: ProviderKind) {
   if (kind === 'codex') return Terminal;
   if (kind === 'glm') return Sparkles;
   if (kind === 'copilot') return Github;
+  if (kind === 'chatgpt') return Bot;
   return Wallet;
 }
 
@@ -150,6 +153,7 @@ function WindowMeter(props: {
 function ProviderCard(props: { status: ProviderStatus; mode: PluginSettings['displayMode'] }) {
   const { status, mode } = props;
   const result = status.result;
+  const link = result?.type === 'ok' ? result.reading.link : undefined;
   return (
     <section className="xdb--AiUsageCard" aria-label={status.title}>
       <header className="xdb--AiUsageCardHeader">
@@ -159,11 +163,16 @@ function ProviderCard(props: { status: ProviderStatus; mode: PluginSettings['dis
         ) : null}
       </header>
       {status.subtitle ? <span className="xdb--AiUsageCardSub">{status.subtitle}</span> : null}
+      {result?.type === 'ok' && result.reading.subtitle ? (
+        <span className="xdb--AiUsageCardSub">{result.reading.subtitle}</span>
+      ) : null}
       {!result ? (
         <p className="xdb--AiUsageMessage">正在获取…</p>
       ) : result.type !== 'ok' ? (
         <p className="xdb--AiUsageMessage" data-tone="error">{result.message}</p>
-      ) : result.reading.windows.length === 0 && result.reading.amounts.length === 0 ? (
+      ) : result.reading.windows.length === 0 &&
+        result.reading.amounts.length === 0 &&
+        !result.reading.notice ? (
         <p className="xdb--AiUsageMessage">接口未返回特定数据。</p>
       ) : (
         <>
@@ -191,6 +200,15 @@ function ProviderCard(props: { status: ProviderStatus; mode: PluginSettings['dis
           ))}
           {result.reading.notice ? (
             <p className="xdb--AiUsageMessage" data-tone="error">{result.reading.notice}</p>
+          ) : null}
+          {link ? (
+            <button
+              type="button"
+              className="xdb--AiUsageLink"
+              onClick={() => window.open(link.url, '_blank', 'noopener,noreferrer')}
+            >
+              {link.label}
+            </button>
           ) : null}
         </>
       )}

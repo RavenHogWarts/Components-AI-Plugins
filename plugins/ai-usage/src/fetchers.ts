@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import type { HttpClient, HttpResponse } from '@obsidian-components/ai-api';
-import { COPILOT_USER_URL, deepseekEndpoint, glmEndpoint, type UsageTarget } from './providers';
+import { CHATGPT_USAGE_URL, COPILOT_USER_URL, deepseekEndpoint, glmEndpoint, type UsageTarget } from './providers';
 
 /** 归一化用量读数 */
 export interface UsageWindow {
@@ -23,9 +23,13 @@ export interface UsageAmount {
 export interface Reading {
   title: string;
   plan?: string;
+  /** 账号标识（如 ChatGPT 登录邮箱） */
+  subtitle?: string;
   windows: UsageWindow[];
   amounts: UsageAmount[];
   notice?: string;
+  /** 卡片内的外链（如「管理用量」） */
+  link?: { label: string; url: string };
   fetchedAt: number;
 }
 
@@ -297,6 +301,48 @@ export async function fetchCopilotReading(http: HttpClient, accessToken: string)
     plan: stringOf(record?.['copilot_plan']),
     windows,
     amounts,
+    fetchedAt: Date.now(),
+  };
+}
+
+// ===== ChatGPT（Sign in with ChatGPT） =====
+
+/** chatgpt 插件 lastError.code → 用户可读提示（前缀 subscription_sharing_ 为 OpenAI 结构化错误码） */
+const CHATGPT_ERROR_NOTICES: Readonly<Record<string, string>> = {
+  subscription_sharing_usage_limit_exceeded: '已达套餐上限，等待额度重置后再试',
+  subscription_sharing_usage_unavailable: '套餐额度暂不可用，请稍后再试',
+  subscription_sharing_user_not_eligible: '当前 ChatGPT 套餐不支持在其他应用中使用（需 Go / Plus / Pro / Business）',
+  subscription_sharing_route_not_supported: '当前请求不被 ChatGPT 套餐支持',
+  subscription_sharing_invalid_user: 'ChatGPT 登录已失效，请在 ChatGPT 插件中重新登录',
+  sign_in_expired: '登录已过期，请在 ChatGPT 插件中重新登录',
+  not_connected: '未连接 ChatGPT，请在 ChatGPT 插件中登录',
+  plan_usage_disabled: '套餐使用未启用，请在 ChatGPT 插件中重新授权',
+};
+
+/**
+ * 读取 ChatGPT 套餐状态：SIWC 没有额度 API，只读 chatgpt 插件 data.json 的非敏感快照
+ * （经 pluginManager.readData，不触碰 secretStorage），展示登录账号与上次错误码；未登录抛错。
+ */
+export async function fetchChatgptReading(readSnapshot: () => Promise<unknown>): Promise<Reading> {
+  const snapshot = recordOf(await readSnapshot());
+  const account = recordOf(snapshot?.['account']);
+  if (!account) throw new Error('请先在 ChatGPT 插件中完成登录');
+  const lastError = recordOf(snapshot?.['lastError']);
+  const code = stringOf(lastError?.['code']) ?? '';
+  const planUsageEnabled = account['planUsageEnabled'] === true;
+  const message = stringOf(lastError?.['message']);
+  return {
+    title: 'ChatGPT',
+    plan: stringOf(account['planType']) ?? (planUsageEnabled ? undefined : '未启用套餐'),
+    subtitle: stringOf(account['email']),
+    windows: [],
+    amounts: [],
+    notice: !planUsageEnabled
+      ? CHATGPT_ERROR_NOTICES.plan_usage_disabled
+      : code
+        ? (CHATGPT_ERROR_NOTICES[code] ?? `最近错误：${code}${message ? `（${message}）` : ''}`)
+        : undefined,
+    link: { label: '管理用量', url: CHATGPT_USAGE_URL },
     fetchedAt: Date.now(),
   };
 }

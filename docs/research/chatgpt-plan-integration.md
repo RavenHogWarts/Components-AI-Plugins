@@ -167,7 +167,7 @@ ChatGPT 订阅授权 · v0.1.0
      - 若实测 `/v1/responses` 响应头带配额字段：chatgpt 插件把最近一次快照写入 `data.json.usage`，ai-usage 直接显示窗口百分比与重置时间（无需 CLI）；
      - 否则若本机 Codex CLI 可用且已登录（Plus 的 5 小时额度在所有应用间共享）：复用现有 `fetchCodexReading` 显示窗口，并在副标题标注「经 Codex CLI 读取，需为同一账号」；
      - 否则只显示「已连接 / 需重新登录 / 上次错误码」，卡片提供「管理用量」打开 `chatgpt.com/settings/usage`。
-  3. chatgpt 插件在收到 `subscription_sharing_usage_limit_exceeded` 时写入 `data.json.lastError`，ai-usage 下一次轮询即显示「已达套餐上限」，而不必等 CLI 读数。
+  3. chatgpt 插件在收到 `subscription_sharing_usage_limit_exceeded` 时写入 `data.json.lastError`，ai-usage 下一次轮询即显示「已达套餐上限」，而不必等 CLI 读数；推理成功后 chatgpt 插件清除 `lastError`（已实现）。
 - 不建议为了用量去走路线 B（有 `/codex/usage` 但不合规）。
 
 ## 6. 风险与待实测项
@@ -202,7 +202,8 @@ ChatGPT 订阅授权 · v0.1.0
    - `response.failed`（`subscription_sharing_usage_limit_exceeded`）：`generate()` 抛 `AI_APICallError`、`stream()` 抛 `AI_StreamProviderError`，`data.json.lastError.code` 写入该错误码；流无终态：抛错并写入 `stream_incomplete`；
    - 非 OpenAI 目标带内部头的请求被拒绝（`unexpected_endpoint`）。
    - 待有资格套餐真机验证：真实 `additional_tools` 接受度、`reasoning.effort` 透传、多轮工具调用、响应头是否含配额字段。
-3. ai-usage 识别 `type:'chatgpt'`（§5 的三级读数来源）。
+3. ✅ **已完成（2026-12-05）**：`ai-usage` v0.5.0 识别 `type:'chatgpt'`（§5）。`classifyConnections` 新增 `kind:'chatgpt'` 目标；`fetchChatGptReading` 经 `pluginManager.readData('chatgpt')` 读非敏感快照（不触碰 secretStorage）：已登录 → 卡片显示邮箱、「未启用套餐」标签或上次错误码的中文提示（`subscription_sharing_usage_limit_exceeded` →「已达套餐上限」等，未知码显示原码与文案）、未登录 → 错误卡片「请先在 ChatGPT 插件中完成登录」；卡片内「管理用量」按钮打开 `chatgpt.com/settings/usage`。配套改动：chatgpt 插件推理成功（`response.completed|incomplete`）时清除 `lastError`，避免已恢复的错误一直显示。未做：按 Codex CLI 读数合并显示（Codex 目标本就独立列出）；`data.json.usage` 额度快照解析待真机确认响应头后再加。
+   - 应用内验证（临时添加 ChatGPT 连接，验证后移除、快照还原）：四种快照（套餐未启用 / 额度超限 / 未知错误码 / 未登录）的读数与底部弹层卡片文案均正确；卡片内渲染「管理用量」按钮；底部状态项显示 `ChatGPT —`；移除连接后目标随之消失，GLM/DeepSeek/Copilot 读数不受影响。
 4. 按 AGENTS.md §7 清单验证（加载/卸载释放/重载/设置即时生效/typecheck/deploy），再 `docs:readme` 提交。
 
 ## 8. 参考

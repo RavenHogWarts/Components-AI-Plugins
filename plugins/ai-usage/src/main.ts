@@ -4,6 +4,7 @@ import { createElement } from 'react';
 import { createReactView, mountSettingsView, PollingStore, SettingsStore } from 'ai-plugin-kit';
 import {
   canSpawnProcesses,
+  fetchChatgptReading,
   fetchCodexReading,
   fetchCopilotReading,
   fetchDeepseekReading,
@@ -11,7 +12,13 @@ import {
   probeCodex,
   type Reading,
 } from './fetchers';
-import { classifyConnections, codexTarget, COPILOT_TOKEN_SECRET, type UsageTarget } from './providers';
+import {
+  CHATGPT_PLUGIN_NAME,
+  classifyConnections,
+  codexTarget,
+  COPILOT_TOKEN_SECRET,
+  type UsageTarget,
+} from './providers';
 import { isEnabled, loadSettings, type FooterPosition, type PluginSettings } from './settings';
 import { AiUsageSettingsView } from './settingsView';
 import type { ProviderStatus } from './store';
@@ -53,7 +60,9 @@ function failureMessage(error: unknown, target: UsageTarget): string {
         ? '请检查该连接的 DeepSeek API Key'
         : target.kind === 'copilot'
           ? '请先在 GitHub Copilot 插件中完成授权'
-          : '请先安装并运行 codex login';
+          : target.kind === 'chatgpt'
+            ? '请先在 ChatGPT 插件中完成登录'
+            : '请先安装并运行 codex login';
   if (status === 401 || status === 403) return `认证失败（HTTP ${status}）：${hint}`;
   return error instanceof Error ? error.message : String(error);
 }
@@ -87,6 +96,15 @@ export default class AiUsagePlugin extends Plugin<typeof INJECT> {
       return token;
     };
 
+    // ChatGPT 套餐状态来自 chatgpt 插件 data.json 的非敏感快照（pluginManager 为可选服务）
+    const pluginManager = api.getService('pluginManager') as
+      | { readData?(name: string): Promise<unknown> }
+      | undefined;
+    const readChatGptSnapshot = (): Promise<unknown> => {
+      if (!pluginManager?.readData) throw new Error('当前应用不支持读取 ChatGPT 插件数据');
+      return pluginManager.readData(CHATGPT_PLUGIN_NAME);
+    };
+
     this.settingsStore = new SettingsStore(api, loadSettings(await api.readData()), loadSettings);
     const settingsStore = this.settingsStore;
     this.providers = await modelProviderManager.getProviders();
@@ -115,6 +133,7 @@ export default class AiUsagePlugin extends Plugin<typeof INJECT> {
       if (target.kind === 'glm') return fetchGlmReading(app.httpClient, target);
       if (target.kind === 'deepseek') return fetchDeepseekReading(app.httpClient, target);
       if (target.kind === 'copilot') return fetchCopilotReading(app.httpClient, requireCopilotToken());
+      if (target.kind === 'chatgpt') return fetchChatgptReading(readChatGptSnapshot);
       return fetchCodexReading(codexCommandPath);
     };
     // Codex 可用性放在 read() 内探测（结果按命令缓存）：避免每次列出目标都 spawn 一次探测进程
