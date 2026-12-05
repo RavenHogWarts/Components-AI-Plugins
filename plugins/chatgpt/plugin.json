@@ -1,0 +1,30 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "chatgpt",
+  "description": "通过 Sign in with ChatGPT 授权使用 ChatGPT 订阅内的模型（用量由 ai-usage 插件负责）。",
+  "version": "0.1.0",
+  "license": "MIT",
+  "author": {
+    "name": "RavenHogWarts",
+    "url": "https://github.com/RavenHogWarts"
+  },
+  "homepage": "https://github.com/RavenHogWarts/Components-AI-Plugins/tree/main/plugins/chatgpt",
+  "repository": "https://github.com/RavenHogWarts/Components-AI-Plugins",
+  "keywords": [
+    "chatgpt",
+    "openai",
+    "sign-in-with-chatgpt",
+    "model"
+  ],
+  "extensions": {
+    "xdb-ai": {
+      "updateUrl": "https://github.com/RavenHogWarts/Components-AI-Plugins"
+    },
+    "io.github.vran-dev.xdb": {
+      "displayName": "ChatGPT",
+      "platforms": [
+        "desktop"
+      ]
+    }
+  }
+}
