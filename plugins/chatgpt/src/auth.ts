@@ -389,6 +389,14 @@ export class ChatGptAuth {
         at: Date.now(),
       },
     });
+    this.notify();
+  }
+
+  /** 推理成功后清除上次错误，避免 ai-usage 一直显示已过期的「已达套餐上限」 */
+  async clearError(): Promise<void> {
+    if (!this.snapshot.lastError) return;
+    await this.persist({ lastError: undefined });
+    this.notify();
   }
 
   private async ensureHostId(): Promise<string> {

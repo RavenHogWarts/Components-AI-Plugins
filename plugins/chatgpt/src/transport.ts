@@ -270,6 +270,7 @@ function terminalOf(frames: readonly SseFrame[], shared: ChatGptShared): Termina
       return { failure };
     }
     if ((event.type === 'response.completed' || event.type === 'response.incomplete') && isRecord(event.response)) {
+      void shared.auth.clearError().catch(() => undefined);
       return { response: event.response };
     }
   }
