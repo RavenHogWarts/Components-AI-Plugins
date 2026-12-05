@@ -12,6 +12,10 @@ export interface ChatGptText {
   readonly enablePlanUsage: string;
   readonly reauthorize: string;
   readonly useAnotherAccount: string;
+  readonly signInIdentityOnly: string;
+  readonly planType: string;
+  readonly planTypeUnknown: string;
+  readonly planRequirement: string;
   readonly disconnect: string;
   readonly cancel: string;
   readonly waitingHint: string;
@@ -57,6 +61,10 @@ const en: ChatGptText = {
   enablePlanUsage: 'Enable plan usage',
   reauthorize: 'Sign in again',
   useAnotherAccount: 'Use another account',
+  signInIdentityOnly: 'Sign in only (no plan usage)',
+  planType: 'Account plan',
+  planTypeUnknown: 'unknown (not included in the sign-in token)',
+  planRequirement: 'Using your ChatGPT plan in this app requires a Go, Plus, Pro, or Business plan. The Free plan and the Codex desktop trial do not include usage for other apps.',
   disconnect: 'Disconnect',
   cancel: 'Cancel',
   waitingHint: 'Complete the ChatGPT authorization in the browser that just opened. If it did not open, copy the link into a browser.',
@@ -102,6 +110,10 @@ const zhCN: ChatGptText = {
   enablePlanUsage: '启用套餐使用',
   reauthorize: '重新授权',
   useAnotherAccount: '使用其他账号',
+  signInIdentityOnly: '仅登录（不使用套餐）',
+  planType: '账号套餐',
+  planTypeUnknown: '未知（登录令牌中未下发套餐类型）',
+  planRequirement: '在本应用使用 ChatGPT 套餐需要 Go / Plus / Pro / Business；Free 套餐与 Codex 桌面端试用不包含第三方应用额度。',
   disconnect: '断开连接',
   cancel: '取消',
   waitingHint: '请在新打开的浏览器页面完成 ChatGPT 授权；若浏览器没有自动打开，请复制链接到浏览器打开。',

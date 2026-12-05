@@ -5,6 +5,7 @@ import {
   CALLBACK_PATH,
   DYNAMIC_AGENT_CLIENT,
   PLAN_USAGE_SCOPE,
+  RESOURCE_SCOPE,
   SiwcError,
   buildAuthorizationUrl,
   createHostId,
@@ -66,6 +67,8 @@ export interface SignInOptions {
   readonly signal: AbortSignal;
   /** auto：有登记则按已登记客户端重新授权，否则动态注册；reregister：丢弃登记、以新客户端注册（换账号） */
   readonly mode?: 'auto' | 'reregister';
+  /** false＝仅登录（身份 scope，不申请套餐使用）：用于不含第三方应用额度的套餐或诊断登录账号 */
+  readonly planUsage?: boolean;
   /** 回调监听就绪后回调授权 URL，由调用方打开系统浏览器 */
   readonly onAuthorizationUrl?: (url: string) => void;
 }
@@ -161,6 +164,7 @@ export class ChatGptAuth {
     this.attempt = attempt;
     const signal = AbortSignal.any([options.signal, this.options.signal, attempt.signal]);
     const mode = options.mode ?? 'auto';
+    const planUsage = options.planUsage ?? true;
     try {
       const registration = mode === 'auto' ? this.snapshot.registration : undefined;
       const current = mode === 'auto' ? this.credentials : undefined;
@@ -182,6 +186,7 @@ export class ChatGptAuth {
           agentNameHint: clientId ? undefined : this.options.agentName,
           idTokenHint: current?.idToken,
           loginHint: current?.email ?? registration?.email,
+          planUsage,
         });
         options.onAuthorizationUrl?.(authorizationUrl);
         const callbackUrl = await listener.callback;
@@ -195,12 +200,28 @@ export class ChatGptAuth {
         const exchangeClientId = resolveClientId(clientId, result.clientId);
         let tokens: TokenSet;
         try {
-          tokens = await exchangeAuthorizationCode(this.http, endpoints.token, {
-            clientId: exchangeClientId,
-            code: result.code,
-            codeVerifier: pkce.verifier,
-            redirectUri: listener.redirectUri,
-          }, signal);
+          try {
+            tokens = await exchangeAuthorizationCode(this.http, endpoints.token, {
+              clientId: exchangeClientId,
+              code: result.code,
+              codeVerifier: pkce.verifier,
+              redirectUri: listener.redirectUri,
+              planUsage,
+            }, signal);
+          } catch (error) {
+            // 套餐不含第三方应用额度时，授权页可能只批身份 scope：带 resource 换码会被拒，去掉 resource 重试一次
+            signal.throwIfAborted();
+            if (!planUsage || !(error instanceof SiwcError) || (error.code !== 'invalid_grant' && error.code !== 'invalid_target')) {
+              throw error;
+            }
+            tokens = await exchangeAuthorizationCode(this.http, endpoints.token, {
+              clientId: exchangeClientId,
+              code: result.code,
+              codeVerifier: pkce.verifier,
+              redirectUri: listener.redirectUri,
+              planUsage: false,
+            }, signal);
+          }
         } catch (error) {
           // 授权码一次性：换码失败时保留已签发的 client_id，下一次登录直接走重新授权
           signal.throwIfAborted();
@@ -332,7 +353,11 @@ export class ChatGptAuth {
 
   private async refresh(current: Credentials, signal?: AbortSignal): Promise<Credentials> {
     const endpoints = await this.getEndpoints(this.options.signal);
-    const next = await refreshTokens(this.http, endpoints.token, { clientId: current.clientId, refreshToken: current.refreshToken }, signal ? AbortSignal.any([signal, this.options.signal]) : this.options.signal);
+    const next = await refreshTokens(this.http, endpoints.token, {
+      clientId: current.clientId,
+      refreshToken: current.refreshToken,
+      planUsage: current.scopes.includes(RESOURCE_SCOPE),
+    }, signal ? AbortSignal.any([signal, this.options.signal]) : this.options.signal);
     const credentials: Credentials = {
       ...current,
       accessToken: next.accessToken,

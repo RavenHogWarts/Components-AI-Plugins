@@ -61,11 +61,12 @@ function useChatGptAuth(input: ChatGptSettingsInput) {
     }
   };
 
-  const signIn = (mode: 'auto' | 'reregister', open: (url: string) => void) =>
+  const signIn = (mode: 'auto' | 'reregister', open: (url: string) => void, planUsage = true) =>
     run('signin', async (actionSignal) => {
       await auth.signIn({
         signal: actionSignal,
         mode,
+        planUsage,
         onAuthorizationUrl: (url) => {
           setAuthorizationUrl(url);
           open(url);
@@ -147,7 +148,9 @@ export function ChatGptSettingsView(props: ChatGptSettingsInput) {
     <SettingsSection>
       <SettingNote label={`${text.title} · ${text.pluginName}`} description={text.intro} />
       <SettingItem>
-        <SettingItem.Label description={signingIn ? text.statusConnecting : account ? describeAccount(account) : undefined}>
+        <SettingItem.Label
+          description={signingIn ? text.statusConnecting : status === 'planUsageDisabled' ? text.planRequirement : account ? describeAccount(account) : undefined}
+        >
           {statusTitle}
         </SettingItem.Label>
         <SettingItem.Control>
@@ -162,6 +165,9 @@ export function ChatGptSettingsView(props: ChatGptSettingsInput) {
                   <>
                     <Button variant="solid" disabled={disabled} onClick={() => void login.signIn('auto', open)}>
                       {text.connect}
+                    </Button>
+                    <Button variant="ghost" disabled={disabled} onClick={() => void login.signIn('auto', open, false)}>
+                      {text.signInIdentityOnly}
                     </Button>
                     {auth.registration ? (
                       <Button variant="ghost" disabled={disabled} onClick={() => void login.signIn('reregister', open)}>
@@ -208,6 +214,7 @@ export function ChatGptSettingsView(props: ChatGptSettingsInput) {
         <SettingNote
           label={text.account}
           description={[
+            `${text.planType}：${account.planType ?? text.planTypeUnknown}`,
             `${text.planUsage}：${account.planUsageEnabled ? text.planUsageOn : text.planUsageOff}`,
             `${text.accessTokenValidUntil} ${formatTime(account.accessTokenExpiresAt, language)}`,
             `${text.refreshTokenValidUntil} ${formatTime(account.savedAt + REFRESH_TOKEN_LIFETIME_MS, language)}`,
@@ -229,5 +236,5 @@ export function ChatGptSettingsView(props: ChatGptSettingsInput) {
 }
 
 function describeAccount(account: NonNullable<ChatGptAuth['account']>): string {
-  return [account.email, account.name, account.planType].filter(Boolean).join(' · ');
+  return [account.email, account.name].filter(Boolean).join(' · ');
 }

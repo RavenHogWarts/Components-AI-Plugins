@@ -16,7 +16,10 @@ export const PREFERRED_CALLBACK_PORT = 1455;
 export const CALLBACK_PATH = '/auth/callback';
 /** 身份 scope + 套餐额度 scope；套餐 scope 缺失时只能登录、不能推理 */
 export const SCOPE = 'openid profile email offline_access resource.invoke chatgpt.tokens.use.direct';
+/** 仅登录（不含套餐使用）：用于 Free 等不含第三方应用额度的套餐，或诊断浏览器里登录的是哪个账号 */
+export const IDENTITY_SCOPE = 'openid profile email offline_access';
 export const PLAN_USAGE_SCOPE = 'chatgpt.tokens.use.direct';
+export const RESOURCE_SCOPE = 'resource.invoke';
 /** 授权等待上限：与官方示例的事务有效期（10 分钟）一致 */
 export const AUTHORIZATION_TIMEOUT_MS = 10 * 60 * 1000;
 /** 刷新令牌寿命：每次刷新成功都换新并重新计时 */
@@ -159,20 +162,24 @@ export interface AuthorizationRequest {
   readonly loginHint?: string;
 }
 
-export function buildAuthorizationUrl(endpoint: string, request: AuthorizationRequest): string {
+export function buildAuthorizationUrl(endpoint: string, request: AuthorizationRequest & { readonly planUsage?: boolean }): string {
   const url = new URL(endpoint);
+  const planUsage = request.planUsage ?? true;
   const params = new URLSearchParams({
     client_id: request.clientId,
     response_type: 'code',
     redirect_uri: request.redirectUri,
-    scope: SCOPE,
-    resource: RESOURCE,
+    scope: planUsage ? SCOPE : IDENTITY_SCOPE,
     state: request.state,
     nonce: request.nonce,
     code_challenge: request.pkce.challenge,
     code_challenge_method: 'S256',
     ext_agent_host_id: request.hostId,
   });
+  // resource 只在申请套餐使用时携带；仅登录的授权与换码都不带
+  if (planUsage) {
+    params.set('resource', RESOURCE);
+  }
   if (request.agentNameHint) {
     params.set('agent_name_hint', request.agentNameHint);
   }
@@ -242,7 +249,7 @@ export class SiwcError extends Error {
 export async function exchangeAuthorizationCode(
   http: HttpClient,
   endpoint: string,
-  input: { clientId: string; code: string; codeVerifier: string; redirectUri: string },
+  input: { clientId: string; code: string; codeVerifier: string; redirectUri: string; planUsage?: boolean },
   signal?: AbortSignal,
 ): Promise<TokenSet> {
   return requestToken(
@@ -254,7 +261,7 @@ export async function exchangeAuthorizationCode(
       code: input.code,
       code_verifier: input.codeVerifier,
       redirect_uri: input.redirectUri,
-      resource: RESOURCE,
+      ...(input.planUsage === false ? {} : { resource: RESOURCE }),
     },
     signal,
   );
@@ -264,13 +271,18 @@ export async function exchangeAuthorizationCode(
 export async function refreshTokens(
   http: HttpClient,
   endpoint: string,
-  input: { clientId: string; refreshToken: string },
+  input: { clientId: string; refreshToken: string; planUsage: boolean },
   signal?: AbortSignal,
 ): Promise<TokenSet> {
   return requestToken(
     http,
     endpoint,
-    { grant_type: 'refresh_token', client_id: input.clientId, refresh_token: input.refreshToken, resource: RESOURCE },
+    {
+      grant_type: 'refresh_token',
+      client_id: input.clientId,
+      refresh_token: input.refreshToken,
+      ...(input.planUsage ? { resource: RESOURCE } : {}),
+    },
     signal,
   );
 }
