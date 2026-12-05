@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import type { ModelInfo } from '@obsidian-components/ai-api';
 import { Button, SettingItem, SettingNote, SettingsSection } from 'ai-plugin-kit';
 import { ChatGptAuth } from './auth';
 import type { ChatGptText } from './i18n';
@@ -10,6 +11,8 @@ export type ChatGptSettingsInput = {
   readonly signal: AbortSignal;
   readonly text: ChatGptText;
   readonly language: string;
+  /** 账号可用的模型目录（经授权传输请求 /v1/models）；refresh 为强制刷新 */
+  readonly listModels: (refresh: boolean) => Promise<readonly ModelInfo[]>;
 };
 
 type BusyAction = 'signin' | 'disconnect';
@@ -94,6 +97,51 @@ function authError(cause: unknown, text: ChatGptText): string {
   return cause instanceof Error ? cause.message : String(cause);
 }
 
+/** 模型目录状态：连接后自动加载一次，断开后清空；失败信息显示在「模型」行 */
+function useChatGptModels(input: ChatGptSettingsInput) {
+  const { auth, listModels, text } = input;
+  const connected = auth.status === 'connected';
+  const [models, setModels] = useState<readonly ModelInfo[]>();
+  const [error, setError] = useState<string>();
+  const [loading, setLoading] = useState(false);
+  const request = useRef(0);
+
+  const load = async (refresh: boolean) => {
+    // 序号判重：晚到的旧请求（断开后重连、连续刷新）不得覆盖新结果
+    const id = ++request.current;
+    setLoading(true);
+    try {
+      const listed = await listModels(refresh);
+      if (id === request.current) {
+        setModels(listed);
+        setError(undefined);
+      }
+    } catch (cause) {
+      if (id === request.current) {
+        setError(authError(cause, text));
+      }
+    } finally {
+      if (id === request.current) {
+        setLoading(false);
+      }
+    }
+  };
+
+  useEffect(() => {
+    setModels(undefined);
+    setError(undefined);
+    if (connected) {
+      void load(false);
+    } else {
+      // 断开后仍在途的请求结果不得回填
+      request.current += 1;
+      setLoading(false);
+    }
+  }, [connected]);
+
+  return { models, error, loading, connected, refresh: () => load(true) };
+}
+
 function formatTime(value: number, language: string): string {
   if (!Number.isFinite(value) || value <= 0) {
     return '—';
@@ -117,6 +165,7 @@ const rowStyle = { display: 'flex', gap: '0.5rem', alignItems: 'center', flexWra
 export function ChatGptSettingsView(props: ChatGptSettingsInput) {
   const { auth, text, language } = props;
   const login = useChatGptAuth(props);
+  const models = useChatGptModels(props);
   const [copied, setCopied] = useState(false);
   const status = auth.status;
   const account = auth.account;
@@ -230,9 +279,39 @@ export function ChatGptSettingsView(props: ChatGptSettingsInput) {
           description={`${formatTime(lastError.at, language)} · ${lastError.code}${lastError.message ? ` · ${lastError.message}` : ''}`}
         />
       ) : null}
-      <SettingNote label={text.models} description={text.modelsHint} />
+      <SettingItem>
+        <SettingItem.Label description={describeModels(models, text)}>{text.models}</SettingItem.Label>
+        <SettingItem.Control>
+          <Button variant="outline" disabled={!models.connected || models.loading} onClick={() => void models.refresh()}>
+            {models.loading ? text.refreshing : text.refresh}
+          </Button>
+        </SettingItem.Control>
+      </SettingItem>
+      {status === 'connected' ? <SettingNote label={text.models} description={text.addProviderHint} /> : null}
+      <SettingItem>
+        <SettingItem.Label description={text.usageHint}>{text.usage}</SettingItem.Label>
+        <SettingItem.Control>
+          <Button variant="ghost" onClick={() => open(text.usageUrl)}>
+            {text.manageUsage}
+          </Button>
+        </SettingItem.Control>
+      </SettingItem>
     </SettingsSection>
   );
+}
+
+/** 「模型」行描述：错误优先，其次按状态给出目录/提示 */
+function describeModels(models: ReturnType<typeof useChatGptModels>, text: ChatGptText): string {
+  if (models.error) {
+    return models.error;
+  }
+  if (!models.connected) {
+    return text.modelsSignedOut;
+  }
+  if (!models.models) {
+    return models.loading ? text.refreshing : text.modelsUnknown;
+  }
+  return `${text.modelsCount.replace('{n}', String(models.models.length))}：${models.models.map((model) => model.name ?? model.modelId).join('、')}`;
 }
 
 function describeAccount(account: NonNullable<ChatGptAuth['account']>): string {

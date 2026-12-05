@@ -8,7 +8,9 @@ import type { HttpClient } from '@obsidian-components/ai-api';
 export const ISSUER = 'https://auth.openai.com';
 export const DISCOVERY_URL = `${ISSUER}/.well-known/openid-configuration`;
 export const RESOURCE = 'https://api.openai.com/v1';
-export const API_BASE = 'https://api.openai.com/v1';
+/** OpenAI API origin（不含 /v1）：/v1/models 等路径需自行拼接 */
+export const API_ORIGIN = 'https://api.openai.com';
+export const API_BASE = RESOURCE;
 /** 首次动态注册入口；签发的 oaiapp_… 才能用于换码，绝不能保存这个值 */
 export const DYNAMIC_AGENT_CLIENT = 'dynamic_agent_client';
 /** 官方示例端口；被占用时回退到任意空闲端口（规则只要求 scheme/host/path 不变） */

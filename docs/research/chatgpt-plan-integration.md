@@ -82,13 +82,18 @@ plugins/chatgpt/
   src/i18n.ts
 ```
 
-传输层改写规则（`POST /v1/responses`）：
+传输层改写规则（`POST /v1/responses`，`src/transport.ts`，与 copilot 同样经 `httpClients.installClient` 按内部标记头 `x-xdb-chatgpt-internal: 1` 捕获；工厂委托请求带此头，捕获后删除再转发）：
 
-1. 强制 `store:false, stream:true`；删除 `max_output_tokens` 及其它不支持字段。
-2. `input[].role === 'system'` → `developer`（或提升到 `instructions`）。
-3. 顶层扁平 `tools[type=function|custom]` → 前置输入项 `{type:"additional_tools", role:"developer", tools}`（或 namespace）；移除托管型工具；`tool_choice:"auto"` 可删除。
-4. 上游始终 SSE：`stream()` 透传；`request()`（非流式 `generate()`）消费 SSE，把 `response.completed.response` 作为完整 JSON 返回；`response.failed` → 以对应 HTTP 语义抛错。
-5. 响应流中 `reasoning` 文本映射为 `reasoning_content`（如需要，参考 copilot 的 SSE 归一化）。
+1. 目标只允许 `https://api.openai.com/v1/*`，否则抛 `unexpected_endpoint`（凭据绝不发往别处）；注入 `Authorization: Bearer <access_token>`。
+2. 强制 `store:false, stream:true`；删除 `max_output_tokens`、`temperature`、`top_p`、`previous_response_id`、`truncation`、`metadata`、`user` 等不支持字段。
+3. `input` 为字符串时包装为 user 消息；`role:'system'` → `developer`。
+4. 顶层 `tools`（function/custom）→ 前置输入项 `{type:"additional_tools", role:"developer", tools}` 并删除顶层 `tools`；`tool_choice` 为 `auto` 或已无工具时删除。
+5. 上游始终 SSE：`stream()` 用 TransformStream 旁路透传并记录失败事件；`request()`（非流式 `generate()`）消费 SSE，把 `response.completed|incomplete` 的 `.response` 作为完整 JSON（200）返回；`response.failed` → 合成 `{error:{code,message,param}}` 并按错误码映射状态（`usage_limit_exceeded`→429、`usage_unavailable`→503、`not_eligible`/`route_not_supported`→403、`unsupported_capability`→400、`invalid_user`→401、其余 502）；流结束仍无终态 → 502 `stream_incomplete`。
+6. 401 → 使访问令牌失效、经 `ChatGptAuth` 刷新后重试一次（刷新请求也走同一 `app.httpClient`，不带内部头）；非 2xx / `response.failed` 的错误码与文案写入 `data.json.lastError`（供设置页与 ai-usage 读取）。
+
+模型目录（`src/models.ts`）：`GET /v1/models`（URL 以 `API_ORIGIN` 为准，`API_BASE` 已含 `/v1`），`slug→modelId`、`display_name→name`、`supported_reasoning_levels[].effort→reasoning:{efforts,toggle:true}`，仅保留 `visibility==='list'`；缓存 5 分钟，设置页「刷新」强制拉取。
+
+工厂（`src/factory.ts`）：`type:'chatgpt'`，`create()` 校验 `baseUrl === API_BASE`，委托 `openai-compatible`(`openai_responses`)（删除 `apiKey`、带内部头）；`listModelInfos/getModelInfo/createModelClient` 用目录结果为模型客户端补 `name/reasoning`（委托本身不暴露这些）。`main.ts` 注册模板 `{id:'chatgpt', type:'chatgpt', baseUrl}`，用户在模型服务商里「添加 ChatGPT」即可选模型。
 
 与 copilot 的差异：有 ID token 验签与 scope 检查；无短时令牌换取（access token 直接用 1h）；回调为 loopback 服务器而非设备码轮询；「恢复码」改为「手机配对码」（见 §4.3）。
 
@@ -169,9 +174,10 @@ ChatGPT 订阅授权 · v0.1.0
 
 | 项 | 说明 | 处理 |
 | --- | --- | --- |
-| 工具形态 | 官方只说「namespace 或 additional_tools」；社区（relmio 实测、senpi、magpie）用 `additional_tools` + 扁平 function 两轮工具调用成功 | 首版用 `additional_tools`，真机验证多轮工具调用 |
-| reasoning | `/v1/models` 返回 `supported_reasoning_levels`，说明 `reasoning:{effort}` 应可用，但未实测 | 真机验证；失败则删除该字段 |
-| 非流式聚合 | `generate()` 需要我们把 SSE 聚合为完整 response JSON | 参考官方 SDK 示例的 `response.completed` 结构 |
+| 工具形态 | 官方只说「namespace 或 additional_tools」；社区（relmio 实测、senpi、magpie）用 `additional_tools` + 扁平 function 两轮工具调用成功 | 已按 `additional_tools` 实现，本地 mock 验证了请求体形状与工具调用解析；真机验证多轮工具调用 |
+| reasoning | `/v1/models` 返回 `supported_reasoning_levels`，说明 `reasoning:{effort}` 应可用，但未实测 | 目录已把档位映射到 `reasoning.efforts`；委托 `openai_responses` 是否把 `reasoning.effort` 写入请求体待真机确认，失败则删除该字段 |
+| 非流式聚合 | `generate()` 需要我们把 SSE 聚合为完整 response JSON | ✅ 已实现并经本地 mock 验证（`generate()` 返回文本/推理/工具调用与 usage） |
+| 聚合错误的状态码 | 合成 429 后委托抛出的 `AI_APICallError` 未带 `status`（HTTP 层 429 则带） | 错误码已写入 `data.json.lastError`，ai-usage 以此识别额度错误；不依赖 status |
 | 地区 | 403 `permitted serving region`：OpenAI 不对中国大陆提供服务，`api.openai.com`/`auth.openai.com` 需用户自行具备可达网络（本机实测当前可达） | 文档说明，不做代理逻辑 |
 | 套餐类型展示 | ID token 是否带 `chatgpt_plan_type` 等字段未文档化 | 登录后解码 ID token 实测；拿不到就不显示 |
 | 额度快照 | SIWC 未文档化任何配额响应头 | 登录后观察 `/v1/responses`/`/v1/models` 响应头；有则写入 `data.json.usage` 供 ai-usage，无则走 CLI/错误码兜底 |
@@ -187,8 +193,15 @@ ChatGPT 订阅授权 · v0.1.0
 1. ✅ **已完成（2026-12-05）**：`plugins/chatgpt`。`src/siwc.ts`（协议：发现文档校验、PKCE、授权 URL、回调解析、换码/刷新/撤销、ID token JWKS 验签）、`src/loopback.ts`（`127.0.0.1` 回调监听，首选 1455、被占用回退随机端口，`node:http` 仅在登录时 require）、`src/auth.ts`（`ChatGptAuth`：登录/重新授权/换账号、刷新串行化与令牌轮换、终止性刷新错误清凭据、撤销后清本地）、`src/snapshot.ts`（data.json 非敏感快照：`hostId`/`registration`/`account`/`lastError`）、`src/settingsView.tsx` + `src/i18n.ts`、`src/main.ts`。凭据只存 secretStorage（`xdb-ai-chatgpt-credentials`）。
    - 应用内已验证：`loaded`/`errors: []`；授权 URL 参数正确（`dynamic_agent_client`、`ext_agent_host_id`、scope/resource、S256）；回调 state 不匹配 / `access_denied` / 缺 code / 假 code 换码（OpenAI 返回 `invalid_grant`）四条失败分支；重新授权（已登记 `oaiapp_…` + `login_hint`，无 `agent_name_hint`）与「使用其他账号」两条路径；取消/卸载后端口释放；禁用→启用后 `hostId` 保留、状态恢复；授权端点对该请求返回 302 到登录页（无 `invalid_client`）。
    - 待用户真机验证：浏览器登录后的换码、ID token 验签（是否带套餐字段）、访问令牌刷新。
-   - 增补（2026-12-05，Free 账号实测）：完整 scope → 授权页提示套餐不含该权限，换码 `invalid_grant`；新增 **仅登录模式**（设置页「仅登录（不使用套餐）」，scope=`openid profile email`、无 `resource`）与**换码回退**（带 `resource` 被拒后去掉 `resource` 重试一次，命中「套餐使用未启用」分支）。首版仅登录 scope 误含 `offline_access`（它属于套餐使用 scope，不会被授予）→ 换码 200 但无 `refresh_token` → `invalid_token_response`；已改为 `refresh_token` 可选、错误信息列出缺失字段名。仅登录真机链路待用户复测。
-2. `transport.ts` + `factory.ts`：模型列表（设置页「可用模型 N 个」可刷新）、一次流式对话、一次 `generate()`（非流式聚合）、一次带工具的多轮调用；401 自动刷新；`response.failed` 错误码翻译并写入 `data.json.lastError`；顺带记录响应头是否含配额字段。
+   - 增补（2026-12-05，Free 账号实测）：完整 scope → 授权页提示套餐不含该权限，换码 `invalid_grant`；新增 **仅登录模式**（设置页「仅登录（不使用套餐）」，scope=`openid profile email`、无 `resource`）与**换码回退**（带 `resource` 被拒后去掉 `resource` 重试一次，命中「套餐使用未启用」分支）。首版仅登录 scope 误含 `offline_access`（它属于套餐使用 scope，不会被授予）→ 换码 200 但无 `refresh_token` → `invalid_token_response`；已改为 `refresh_token` 可选、错误信息列出缺失字段名。**仅登录链路已真机通过**（Free 账号：`status=planUsageDisabled`、账号邮箱/昵称正确、无刷新令牌、访问令牌 1 小时）。
+2. ✅ **已完成（2026-12-05）**：`src/transport.ts` + `src/models.ts` + `src/factory.ts`（规则见 §4），`src/main.ts` 注册模板与工厂，设置页新增「模型」（可用模型 N 个 + 刷新）与「套餐用量」（管理用量）两行，`src/i18n.ts` 补文案。应用内验证（Free 账号无套餐资格，推理链路用本地 mock 服务器 + 临时 `httpClients` 客户端转发 `api.openai.com`/`auth.openai.com`，测试后凭据与 data.json 已还原）：
+   - 禁用 → 工厂与模板消失；启用 → `loaded`、工厂 `chatgpt` 与模板重新出现，无孤儿注册；
+   - `/v1/models` → 401（令牌吊销）→ 自动走刷新端点（带 `resource`）→ 轮换后的令牌重试成功；目录隐藏项被过滤、推理档位映射正确；
+   - `generate()`：SSE 聚合为完整消息（reasoning / text / tool_call、finishReason、usage）；`stream()`：增量 reasoning / text / tool_call + usage；
+   - 实际发出的请求体：无内部头、无 `max_output_tokens`、`system→developer`、`additional_tools` 输入项、无顶层 `tools/tool_choice`、`store:false, stream:true`；
+   - `response.failed`（`subscription_sharing_usage_limit_exceeded`）：`generate()` 抛 `AI_APICallError`、`stream()` 抛 `AI_StreamProviderError`，`data.json.lastError.code` 写入该错误码；流无终态：抛错并写入 `stream_incomplete`；
+   - 非 OpenAI 目标带内部头的请求被拒绝（`unexpected_endpoint`）。
+   - 待有资格套餐真机验证：真实 `additional_tools` 接受度、`reasoning.effort` 透传、多轮工具调用、响应头是否含配额字段。
 3. ai-usage 识别 `type:'chatgpt'`（§5 的三级读数来源）。
 4. 按 AGENTS.md §7 清单验证（加载/卸载释放/重载/设置即时生效/typecheck/deploy），再 `docs:readme` 提交。
 

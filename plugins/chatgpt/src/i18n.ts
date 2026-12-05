@@ -34,7 +34,17 @@ export interface ChatGptText {
   readonly hostId: string;
   readonly lastError: string;
   readonly models: string;
-  readonly modelsHint: string;
+  readonly modelsCount: string;
+  readonly modelsSignedOut: string;
+  readonly modelsUnknown: string;
+  readonly addProviderHint: string;
+  readonly refresh: string;
+  readonly refreshing: string;
+  readonly usage: string;
+  readonly usageHint: string;
+  readonly manageUsage: string;
+  /** ChatGPT 设置页的用量入口（SIWC 没有额度 API） */
+  readonly usageUrl: string;
   readonly revokeUnconfirmed: string;
   readonly errors: {
     readonly access_denied: string;
@@ -48,6 +58,11 @@ export interface ChatGptText {
     readonly http_403: string;
     readonly sign_in_expired: string;
     readonly invalid_token_response: string;
+    readonly not_connected: string;
+    readonly plan_usage_disabled: string;
+    readonly unexpected_endpoint: string;
+    readonly invalid_models_response: string;
+    readonly stream_incomplete: string;
   };
 }
 
@@ -86,7 +101,16 @@ const en: ChatGptText = {
   hostId: 'Host ID',
   lastError: 'Last error',
   models: 'Models',
-  modelsHint: 'The model list and inference arrive in the next milestone. Plan limits and usage are shown by the AI usage monitor plugin.',
+  modelsCount: '{n} available',
+  modelsSignedOut: 'Sign in with plan usage to load the model list for this account.',
+  modelsUnknown: 'The model list has not been loaded yet.',
+  addProviderHint: 'Add ChatGPT under model providers, then pick a model from the list.',
+  refresh: 'Refresh',
+  refreshing: 'Loading…',
+  usage: 'Plan usage',
+  usageHint: 'Sign in with ChatGPT exposes no quota API. Limits and usage are shown in your ChatGPT settings and by the AI usage monitor plugin.',
+  manageUsage: 'Manage usage',
+  usageUrl: 'https://chatgpt.com/settings/usage',
   revokeUnconfirmed: 'Local credentials were removed, but the remote sign-out could not be confirmed. Disconnect this app in ChatGPT Settings if needed.',
   errors: {
     access_denied: 'ChatGPT authorization was declined.',
@@ -100,6 +124,11 @@ const en: ChatGptText = {
     http_403: 'OpenAI refused the request (region or policy restriction).',
     sign_in_expired: 'This sign-in has expired and cannot be renewed. Please sign in again.',
     invalid_token_response: 'ChatGPT returned an incomplete sign-in response. Please try again.',
+    not_connected: 'ChatGPT is not connected. Sign in with plan usage first.',
+    plan_usage_disabled: 'This sign-in cannot use your ChatGPT plan, so models cannot be called. Sign in again with plan usage or use another provider.',
+    unexpected_endpoint: 'ChatGPT credentials can only be used with the OpenAI API.',
+    invalid_models_response: 'ChatGPT returned no usable models for this account.',
+    stream_incomplete: 'The ChatGPT response ended without a result. Please try again.',
   },
 };
 
@@ -138,7 +167,16 @@ const zhCN: ChatGptText = {
   hostId: '主机 ID',
   lastError: '最近一次错误',
   models: '模型',
-  modelsHint: '模型目录与推理将在下一里程碑提供；套餐额度与用量由「AI 用量监控」插件显示。',
+  modelsCount: '可用模型 {n} 个',
+  modelsSignedOut: '以启用套餐使用的方式登录后，才会加载该账号的模型列表。',
+  modelsUnknown: '尚未加载模型列表。',
+  addProviderHint: '在模型服务商中添加 ChatGPT，然后从列表中选择模型。',
+  refresh: '刷新',
+  refreshing: '加载中…',
+  usage: '套餐用量',
+  usageHint: 'Sign in with ChatGPT 没有额度查询接口；额度与用量请在 ChatGPT 设置页查看，「AI 用量监控」插件只显示连接状态与最近错误。',
+  manageUsage: '管理用量',
+  usageUrl: 'https://chatgpt.com/settings/usage',
   revokeUnconfirmed: '本地凭据已清除，但未能确认远端已撤销登录；如需可到 ChatGPT 设置中断开本应用。',
   errors: {
     access_denied: '已取消 ChatGPT 授权。',
@@ -152,6 +190,11 @@ const zhCN: ChatGptText = {
     http_403: 'OpenAI 拒绝了请求（地区或策略限制）。',
     sign_in_expired: '本次登录已过期且无法续期，请重新登录。',
     invalid_token_response: 'ChatGPT 返回的登录响应不完整，请重试。',
+    not_connected: '尚未连接 ChatGPT，请先以启用套餐使用的方式登录。',
+    plan_usage_disabled: '本次登录未启用套餐使用，无法调用模型；请重新登录并允许使用套餐，或改用其他模型服务商。',
+    unexpected_endpoint: 'ChatGPT 凭据只能用于 OpenAI API。',
+    invalid_models_response: 'ChatGPT 没有返回该账号可用的模型。',
+    stream_incomplete: 'ChatGPT 响应在完成前中断，请重试。',
   },
 };
 
