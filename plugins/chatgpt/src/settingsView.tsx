@@ -217,7 +217,7 @@ export function ChatGptSettingsView(props: ChatGptSettingsInput) {
             `${text.planType}：${account.planType ?? text.planTypeUnknown}`,
             `${text.planUsage}：${account.planUsageEnabled ? text.planUsageOn : text.planUsageOff}`,
             `${text.accessTokenValidUntil} ${formatTime(account.accessTokenExpiresAt, language)}`,
-            `${text.refreshTokenValidUntil} ${formatTime(account.savedAt + REFRESH_TOKEN_LIFETIME_MS, language)}`,
+            `${text.refreshTokenValidUntil} ${account.renewable ? formatTime(account.savedAt + REFRESH_TOKEN_LIFETIME_MS, language) : text.noRefreshToken}`,
             `${text.clientId} ${tail(account.clientId)} · ${text.hostId} ${tail(auth.hostId)}`,
           ].join('\n')}
         />

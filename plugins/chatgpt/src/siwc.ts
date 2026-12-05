@@ -16,8 +16,11 @@ export const PREFERRED_CALLBACK_PORT = 1455;
 export const CALLBACK_PATH = '/auth/callback';
 /** 身份 scope + 套餐额度 scope；套餐 scope 缺失时只能登录、不能推理 */
 export const SCOPE = 'openid profile email offline_access resource.invoke chatgpt.tokens.use.direct';
-/** 仅登录（不含套餐使用）：用于 Free 等不含第三方应用额度的套餐，或诊断浏览器里登录的是哪个账号 */
-export const IDENTITY_SCOPE = 'openid profile email offline_access';
+/**
+ * 仅登录（不含套餐使用）：用于 Free 等不含第三方应用额度的套餐，或诊断浏览器里登录的是哪个账号。
+ * offline_access 属于套餐使用 scope（官方文档如此划分），仅登录不会被授予，因此也没有刷新令牌。
+ */
+export const IDENTITY_SCOPE = 'openid profile email';
 export const PLAN_USAGE_SCOPE = 'chatgpt.tokens.use.direct';
 export const RESOURCE_SCOPE = 'resource.invoke';
 /** 授权等待上限：与官方示例的事务有效期（10 分钟）一致 */
@@ -51,6 +54,7 @@ const TERMINAL_REFRESH_ERRORS = new Set([
   'refresh_token_expired',
   'refresh_token_invalidated',
   'refresh_token_reused',
+  'sign_in_expired',
 ]);
 
 export function isTerminalRefreshError(error: string | undefined): boolean {
@@ -228,7 +232,8 @@ export function parseCallback(url: string, expectedState: string): CallbackResul
 
 export interface TokenSet {
   readonly accessToken: string;
-  readonly refreshToken: string;
+  /** 仅在授予 offline_access 时下发；仅登录的授权没有刷新令牌 */
+  readonly refreshToken?: string;
   readonly idToken: string;
   readonly scopes: readonly string[];
   readonly accessTokenExpiresAt: number;
@@ -308,12 +313,14 @@ async function requestToken(
       response.status,
     );
   }
-  const accessToken = nonEmptyString(data.access_token);
-  const refreshToken = nonEmptyString(data.refresh_token);
-  const idToken = nonEmptyString(data.id_token);
-  if (!accessToken || !refreshToken || !idToken) {
-    throw new SiwcError('invalid_token_response', 'The token endpoint returned an incomplete token set.', response.status);
+  // 只报告缺失的字段名，绝不把响应体（含令牌）写进错误信息；refresh_token 仅在授予 offline_access 时才有
+  const missing = (['access_token', 'id_token'] as const).filter((key) => !nonEmptyString(data[key]));
+  if (missing.length) {
+    throw new SiwcError('invalid_token_response', `The token endpoint returned an incomplete token set (missing: ${missing.join(', ')}).`, response.status);
   }
+  const accessToken = data.access_token as string;
+  const refreshToken = nonEmptyString(data.refresh_token);
+  const idToken = data.id_token as string;
   const expiresIn = typeof data.expires_in === 'number' && Number.isFinite(data.expires_in) && data.expires_in > 0 ? data.expires_in : 3600;
   const savedAt = Date.now();
   return {

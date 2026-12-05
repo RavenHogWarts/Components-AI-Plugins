@@ -29,6 +29,7 @@ export interface ChatGptText {
   readonly planUsageOff: string;
   readonly accessTokenValidUntil: string;
   readonly refreshTokenValidUntil: string;
+  readonly noRefreshToken: string;
   readonly clientId: string;
   readonly hostId: string;
   readonly lastError: string;
@@ -45,6 +46,8 @@ export interface ChatGptText {
     readonly invalid_grant: string;
     readonly loopback_unavailable: string;
     readonly http_403: string;
+    readonly sign_in_expired: string;
+    readonly invalid_token_response: string;
   };
 }
 
@@ -64,7 +67,7 @@ const en: ChatGptText = {
   signInIdentityOnly: 'Sign in only (no plan usage)',
   planType: 'Account plan',
   planTypeUnknown: 'unknown (not included in the sign-in token)',
-  planRequirement: 'Using your ChatGPT plan in this app requires a Go, Plus, Pro, or Business plan. The Free plan and the Codex desktop trial do not include usage for other apps.',
+  planRequirement: 'Using your ChatGPT plan in this app requires a Go, Plus, Pro, or Business plan. The Free plan and the Codex desktop trial do not include usage for other apps. A sign-in without plan usage only confirms the account: it cannot call models, lasts one hour, and is not renewed automatically.',
   disconnect: 'Disconnect',
   cancel: 'Cancel',
   waitingHint: 'Complete the ChatGPT authorization in the browser that just opened. If it did not open, copy the link into a browser.',
@@ -78,6 +81,7 @@ const en: ChatGptText = {
   planUsageOff: 'Not enabled (ChatGPT plan usage was not allowed during authorization)',
   accessTokenValidUntil: 'Access token valid until',
   refreshTokenValidUntil: 'Refresh token valid until',
+  noRefreshToken: 'none (this sign-in is not renewed automatically; sign in again after it expires)',
   clientId: 'Client ID',
   hostId: 'Host ID',
   lastError: 'Last error',
@@ -94,6 +98,8 @@ const en: ChatGptText = {
     invalid_grant: 'The authorization code is no longer valid. Please sign in again.',
     loopback_unavailable: 'The sign-in callback listener is unavailable on this platform.',
     http_403: 'OpenAI refused the request (region or policy restriction).',
+    sign_in_expired: 'This sign-in has expired and cannot be renewed. Please sign in again.',
+    invalid_token_response: 'ChatGPT returned an incomplete sign-in response. Please try again.',
   },
 };
 
@@ -113,7 +119,7 @@ const zhCN: ChatGptText = {
   signInIdentityOnly: '仅登录（不使用套餐）',
   planType: '账号套餐',
   planTypeUnknown: '未知（登录令牌中未下发套餐类型）',
-  planRequirement: '在本应用使用 ChatGPT 套餐需要 Go / Plus / Pro / Business；Free 套餐与 Codex 桌面端试用不包含第三方应用额度。',
+  planRequirement: '在本应用使用 ChatGPT 套餐需要 Go / Plus / Pro / Business；Free 套餐与 Codex 桌面端试用不包含第三方应用额度。不含套餐使用的登录只用于确认登录的账号：不能调用模型，有效期 1 小时且不自动续期。',
   disconnect: '断开连接',
   cancel: '取消',
   waitingHint: '请在新打开的浏览器页面完成 ChatGPT 授权；若浏览器没有自动打开，请复制链接到浏览器打开。',
@@ -127,6 +133,7 @@ const zhCN: ChatGptText = {
   planUsageOff: '未启用（授权时未允许使用 ChatGPT 套餐）',
   accessTokenValidUntil: '访问令牌有效至',
   refreshTokenValidUntil: '刷新令牌有效至',
+  noRefreshToken: '无（该登录不自动续期，到期后需重新登录）',
   clientId: '客户端 ID',
   hostId: '主机 ID',
   lastError: '最近一次错误',
@@ -143,6 +150,8 @@ const zhCN: ChatGptText = {
     invalid_grant: '授权码已失效，请重新登录。',
     loopback_unavailable: '当前环境不支持登录回调监听（需要桌面端）。',
     http_403: 'OpenAI 拒绝了请求（地区或策略限制）。',
+    sign_in_expired: '本次登录已过期且无法续期，请重新登录。',
+    invalid_token_response: 'ChatGPT 返回的登录响应不完整，请重试。',
   },
 };
 

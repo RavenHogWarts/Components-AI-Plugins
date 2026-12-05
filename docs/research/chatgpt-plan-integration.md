@@ -6,6 +6,8 @@
 
 **可做，且应走 OpenAI 官方公开的「Sign in with ChatGPT（SIWC）— 开源/本地应用套餐共享」路线**，不要冒用 Codex CLI 的客户端身份。
 
+**套餐资格（真机确认，2026-12-05）**：SIWC 套餐使用只对 **Go / Plus / Pro / Business** 开放（帮助中心「在其他应用中使用 ChatGPT 套餐」）。**Free 套餐不能通过任何官方路线把订阅用于本应用**：授权页直接提示「所需权限不可用…升级订阅」，坚持继续后拿到授权码，带 `resource` 换码被拒（`invalid_grant`）；去掉 `resource` 重试可换到仅身份的令牌（无 `refresh_token`）。Free 仅含「Codex 桌面端试用」，不含 CLI/第三方应用额度。Free 用户的出路只有内置 API Key 提供商或其他套餐；不做任何绕过。
+
 | 路线 | 做法 | 合规 | 契约稳定性 | 用量 API | 结论 |
 | --- | --- | --- | --- | --- | --- |
 | **A. 官方 SIWC** | 动态注册 OAuth（PKCE + `127.0.0.1` 回调）→ `POST https://api.openai.com/v1/responses` | ✅ 官方文档 + 专门条款面向开源/本地应用 | 高（有公开文档、结构化错误码） | ❌ 只能跳转 ChatGPT 设置页 | **推荐** |
@@ -43,11 +45,13 @@
 | `agent_name_hint` | 应用真名，仅首次注册携带 |
 | `ext_agent_host_id` | 每台主机稳定 ID，`urn:uuid:<v4>`（或 JWK thumbprint URI），首次登录前生成并持久化 |
 | `redirect_uri` | `http://127.0.0.1:<port>/auth/callback`（必须是 `127.0.0.1`，不能 `localhost`；端口可变） |
-| `scope` | `openid profile email offline_access resource.invoke chatgpt.tokens.use.direct` |
-| `resource` | `https://api.openai.com/v1` |
+| `scope` | 身份 scope：`openid profile email`；套餐使用 scope：`offline_access resource.invoke chatgpt.tokens.use.direct`（完整请求取并集） |
+| `resource` | `https://api.openai.com/v1`（仅申请套餐使用时携带；仅登录的授权与换码都不带） |
 | 其它 | `response_type=code`、`state`、`nonce`、`code_challenge_method=S256`、`code_challenge`；重新授权可带 `id_token_hint` / `login_hint` |
 
-回调：`?code&state&client_id=<签发>&scope`；`error=access_denied` 表示用户拒绝。换码：`POST https://auth.openai.com/api/accounts/oauth/token`（form：`grant_type=authorization_code, client_id, code, code_verifier, redirect_uri, resource`），无 client secret。响应含 `access_token`（1h）、`refresh_token`（30 天，轮换）、`id_token`、`scope`、`earliest_refresh_at`。
+回调：`?code&state&client_id=<签发>&scope`；`error=access_denied` 表示用户拒绝。换码：`POST https://auth.openai.com/api/accounts/oauth/token`（form：`grant_type=authorization_code, client_id, code, code_verifier, redirect_uri, resource`），无 client secret。响应含 `access_token`（1h）、`refresh_token`（30 天，轮换；**仅授予 `offline_access` 时下发**）、`id_token`、`scope`、`earliest_refresh_at`。
+
+套餐使用未启用分支（官方 errors-and-recovery「ChatGPT plan use isn't enabled」）：换码成功但 scope 不含 `chatgpt.tokens.use.direct` 时**保留登录、标记套餐使用未启用**，不得推理；由用户选择启用套餐使用（用已签发 client_id 以完整 scope 重新授权）或改用其他计费方式（如 API Key）。
 
 刷新：同端点 `grant_type=refresh_token, client_id=<签发>, refresh_token, resource`（省略 scope）；同一会话串行刷新。永久失败码：`invalid_grant`/`invalid_refresh_token`/`token_expired`/`refresh_token_expired|invalidated|reused` → 清凭据重新授权。
 
@@ -175,12 +179,15 @@ ChatGPT 订阅授权 · v0.1.0
 | 许可证 | 官方 DevKit（`openai/sign-in-with-chatgpt-devkit`, `@siwc/local`）为 **Noncommercial License**，与 MIT 仓库不兼容 | **不引入**，按文档自行实现（约 300 行） |
 | 条款 | 不得做通用 API 网关、不得多账号轮换、不得收费 | 插件只注册本应用的模型工厂；不做账号池 |
 | 预览期 | 标注 Preview，限制可能变化 | 错误处理保留原始状态/`error.code`/request id |
+| 仅登录的续期 | 仅身份授权没有 `refresh_token`：访问令牌 1 小时后到期，无法刷新 | 到期按终止性错误处理（`sign_in_expired`：清凭据、保留登记、提示重新登录）；断开时无可撤销会话，直接清本地 |
+| `prolite` 识别 | 本机 Codex 桌面端登录令牌的 `chatgpt_plan_type=prolite`（Pro $100 档），帮助中心只列 Go/Plus/Pro/Business；openai/codex issue #29243 显示其限流器把 prolite 当 plus | 未实测 SIWC 是否接受；若被拒应返回 `subscription_sharing_user_not_eligible`，按原文展示 |
 
 ## 7. 实施里程碑
 
 1. ✅ **已完成（2026-12-05）**：`plugins/chatgpt`。`src/siwc.ts`（协议：发现文档校验、PKCE、授权 URL、回调解析、换码/刷新/撤销、ID token JWKS 验签）、`src/loopback.ts`（`127.0.0.1` 回调监听，首选 1455、被占用回退随机端口，`node:http` 仅在登录时 require）、`src/auth.ts`（`ChatGptAuth`：登录/重新授权/换账号、刷新串行化与令牌轮换、终止性刷新错误清凭据、撤销后清本地）、`src/snapshot.ts`（data.json 非敏感快照：`hostId`/`registration`/`account`/`lastError`）、`src/settingsView.tsx` + `src/i18n.ts`、`src/main.ts`。凭据只存 secretStorage（`xdb-ai-chatgpt-credentials`）。
    - 应用内已验证：`loaded`/`errors: []`；授权 URL 参数正确（`dynamic_agent_client`、`ext_agent_host_id`、scope/resource、S256）；回调 state 不匹配 / `access_denied` / 缺 code / 假 code 换码（OpenAI 返回 `invalid_grant`）四条失败分支；重新授权（已登记 `oaiapp_…` + `login_hint`，无 `agent_name_hint`）与「使用其他账号」两条路径；取消/卸载后端口释放；禁用→启用后 `hostId` 保留、状态恢复；授权端点对该请求返回 302 到登录页（无 `invalid_client`）。
    - 待用户真机验证：浏览器登录后的换码、ID token 验签（是否带套餐字段）、访问令牌刷新。
+   - 增补（2026-12-05，Free 账号实测）：完整 scope → 授权页提示套餐不含该权限，换码 `invalid_grant`；新增 **仅登录模式**（设置页「仅登录（不使用套餐）」，scope=`openid profile email`、无 `resource`）与**换码回退**（带 `resource` 被拒后去掉 `resource` 重试一次，命中「套餐使用未启用」分支）。首版仅登录 scope 误含 `offline_access`（它属于套餐使用 scope，不会被授予）→ 换码 200 但无 `refresh_token` → `invalid_token_response`；已改为 `refresh_token` 可选、错误信息列出缺失字段名。仅登录真机链路待用户复测。
 2. `transport.ts` + `factory.ts`：模型列表（设置页「可用模型 N 个」可刷新）、一次流式对话、一次 `generate()`（非流式聚合）、一次带工具的多轮调用；401 自动刷新；`response.failed` 错误码翻译并写入 `data.json.lastError`；顺带记录响应头是否含配额字段。
 3. ai-usage 识别 `type:'chatgpt'`（§5 的三级读数来源）。
 4. 按 AGENTS.md §7 清单验证（加载/卸载释放/重载/设置即时生效/typecheck/deploy），再 `docs:readme` 提交。

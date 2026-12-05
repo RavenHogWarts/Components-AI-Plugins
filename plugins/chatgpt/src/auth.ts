@@ -48,7 +48,8 @@ interface Credentials {
   readonly planType?: string;
   readonly idToken: string;
   readonly accessToken: string;
-  readonly refreshToken: string;
+  /** 仅登录（未授予 offline_access）的授权没有刷新令牌：访问令牌到期即视为登录过期 */
+  readonly refreshToken?: string;
   readonly scopes: readonly string[];
   readonly accessTokenExpiresAt: number;
   readonly savedAt: number;
@@ -59,6 +60,8 @@ export type ChatGptAuthStatus = 'disconnected' | 'connected' | 'planUsageDisable
 export interface ChatGptAccount extends Identity {
   readonly clientId: string;
   readonly planUsageEnabled: boolean;
+  /** 有刷新令牌才能自动续期 */
+  readonly renewable: boolean;
   readonly accessTokenExpiresAt: number;
   readonly savedAt: number;
 }
@@ -123,6 +126,7 @@ export class ChatGptAuth {
       planType: credentials.planType,
       clientId: credentials.clientId,
       planUsageEnabled: this.status === 'connected',
+      renewable: Boolean(credentials.refreshToken),
       accessTokenExpiresAt: credentials.accessTokenExpiresAt,
       savedAt: credentials.savedAt,
     };
@@ -327,7 +331,7 @@ export class ChatGptAuth {
     const pending = (async () => {
       const credentials = this.credentials;
       let revoked = true;
-      if (credentials) {
+      if (credentials?.refreshToken) {
         try {
           const endpoints = await this.getEndpoints(AbortSignal.timeout(REVOKE_TIMEOUT_MS));
           const endpoint = endpoints.revocation;
@@ -352,6 +356,10 @@ export class ChatGptAuth {
   }
 
   private async refresh(current: Credentials, signal?: AbortSignal): Promise<Credentials> {
+    if (!current.refreshToken) {
+      // 没有可续期会话：按已确认失效处理（清凭据、要求重新登录），不能无限期把过期登录当成已连接
+      throw new SiwcError('sign_in_expired', 'This sign-in has no refresh token and has expired. Sign in again.');
+    }
     const endpoints = await this.getEndpoints(this.options.signal);
     const next = await refreshTokens(this.http, endpoints.token, {
       clientId: current.clientId,
@@ -361,7 +369,7 @@ export class ChatGptAuth {
     const credentials: Credentials = {
       ...current,
       accessToken: next.accessToken,
-      refreshToken: next.refreshToken,
+      refreshToken: next.refreshToken ?? current.refreshToken,
       scopes: next.scopes.length ? next.scopes : current.scopes,
       accessTokenExpiresAt: next.accessTokenExpiresAt,
       savedAt: next.savedAt,
@@ -462,11 +470,12 @@ function readCredentials(raw: string | null | undefined): Credentials | undefine
       return undefined;
     }
     const value = parsed as Record<string, unknown>;
-    const strings = ['clientId', 'subject', 'idToken', 'accessToken', 'refreshToken'] as const;
+    const strings = ['clientId', 'subject', 'idToken', 'accessToken'] as const;
     if (
       value.version !== 1 ||
       !isIssuedClientId(value.clientId) ||
       strings.some((key) => typeof value[key] !== 'string' || !(value[key] as string).trim()) ||
+      (value.refreshToken !== undefined && (typeof value.refreshToken !== 'string' || !value.refreshToken.trim())) ||
       !Array.isArray(value.scopes) ||
       value.scopes.some((scope) => typeof scope !== 'string')
     ) {
