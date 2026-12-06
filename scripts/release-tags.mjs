@@ -18,6 +18,7 @@
 import { execSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { pluginIdOf } from './deploy-lib.mjs';
 
 const args = process.argv.slice(2);
 const all = args.includes('--all');
