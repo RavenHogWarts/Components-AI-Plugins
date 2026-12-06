@@ -136,17 +136,17 @@ Conventional Commits（`feat` / `fix` / `chore` / `docs` / `build` / `refactor`�
 
 [![下载 agents-md-v0.2.3.zip](https://img.shields.io/github/v/release/RavenHogWarts/Components-AI-Plugins?filter=agents-md-v*&label=%E4%B8%8B%E8%BD%BD)](https://github.com/RavenHogWarts/Components-AI-Plugins/releases/download/agents-md-v0.2.3/agents-md-v0.2.3.zip)
 
-### ai-usage（v0.5.0）
+### ai-usage（v0.6.0）
 
 监控已配置模型的用量（GLM/DeepSeek/Codex CLI/GitHub Copilot），支持正向/逆向显示与按模型开关
 
-[![下载 ai-usage-v0.5.0.zip](https://img.shields.io/github/v/release/RavenHogWarts/Components-AI-Plugins?filter=ai-usage-v*&label=%E4%B8%8B%E8%BD%BD)](https://github.com/RavenHogWarts/Components-AI-Plugins/releases/download/ai-usage-v0.5.0/ai-usage-v0.5.0.zip)
+[![下载 ai-usage-v0.6.0.zip](https://img.shields.io/github/v/release/RavenHogWarts/Components-AI-Plugins?filter=ai-usage-v*&label=%E4%B8%8B%E8%BD%BD)](https://github.com/RavenHogWarts/Components-AI-Plugins/releases/download/ai-usage-v0.6.0/ai-usage-v0.6.0.zip)
 
-### chatgpt（v0.1.0）
+### chatgpt（v0.1.1）
 
 通过 Sign in with ChatGPT 授权使用 ChatGPT 订阅内的模型（用量由 ai-usage 插件负责）。
 
-[![下载 chatgpt-v0.1.0.zip](https://img.shields.io/github/v/release/RavenHogWarts/Components-AI-Plugins?filter=chatgpt-v*&label=%E4%B8%8B%E8%BD%BD)](https://github.com/RavenHogWarts/Components-AI-Plugins/releases/download/chatgpt-v0.1.0/chatgpt-v0.1.0.zip)
+[![下载 chatgpt-v0.1.1.zip](https://img.shields.io/github/v/release/RavenHogWarts/Components-AI-Plugins?filter=chatgpt-v*&label=%E4%B8%8B%E8%BD%BD)](https://github.com/RavenHogWarts/Components-AI-Plugins/releases/download/chatgpt-v0.1.1/chatgpt-v0.1.1.zip)
 
 ### copilot（v0.1.0）
 

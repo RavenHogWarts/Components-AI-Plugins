@@ -1,5 +1,6 @@
-import { spawn } from 'node:child_process';
+import { spawn, type ChildProcess, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import type { HttpClient, HttpResponse } from '@obsidian-components/ai-api';
+import { formatReset } from 'ai-plugin-kit';
 import { CHATGPT_USAGE_URL, COPILOT_USER_URL, deepseekEndpoint, glmEndpoint, type UsageTarget } from './providers';
 
 /** 归一化用量读数 */
@@ -422,14 +423,36 @@ function windowLabelOfMinutes(minutes: number | undefined): string {
   return `${minutes} 分钟`;
 }
 
+/** Codex app-server 的时间戳按秒下发（官方 chatgpt-plan 同样 ×1000）；兼容已是毫秒的值 */
+function secondsToMillis(value: number | undefined): number | undefined {
+  return value != null && value > 0 && value <= 1e11 ? value * 1000 : value;
+}
+
 function codexWindow(value: unknown): UsageWindow | undefined {
   const record = recordOf(value);
   if (!record) return undefined;
   const usedPercent = clampPercent(numberOf(record['usedPercent']));
   const minutes = numberOf(record['windowDurationMins']);
-  const resetsAt = numberOf(record['resetsAt']);
+  const resetsAt = secondsToMillis(numberOf(record['resetsAt']));
   if (usedPercent == null && minutes == null && resetsAt == null) return undefined;
   return { label: windowLabelOfMinutes(minutes), kind: 'other', usedPercent, resetsAt };
+}
+
+/** Bank 额度（rateLimitResetCredits）：已攒下、可手动触发重置的次数与各自到期时间 */
+function codexBankAmounts(value: unknown): UsageAmount[] {
+  const summary = recordOf(value);
+  const count = numberOf(summary?.['availableCount']);
+  if (count == null || count < 0) return [];
+  const amounts: UsageAmount[] = [{ label: 'Bank 额度', text: `可用 ${count} 个` }];
+  const credits = Array.isArray(summary?.['credits']) ? (summary!.credits as unknown[]) : [];
+  const expiries = credits.flatMap((raw) => {
+    const credit = recordOf(raw);
+    if (!credit || credit['status'] !== 'available') return [];
+    const expiresAt = secondsToMillis(numberOf(credit['expiresAt']));
+    return expiresAt == null ? [] : [formatReset(expiresAt)];
+  });
+  if (expiries.length > 0) amounts.push({ label: 'Bank 到期', text: expiries.join(' · ') });
+  return amounts;
 }
 
 function withTimeoutMs<T>(promise: Promise<T>): Promise<T> {
@@ -449,21 +472,37 @@ function withTimeoutMs<T>(promise: Promise<T>): Promise<T> {
 }
 
 /**
+ * Windows 上 npm 安装的 codex 是 .cmd/.bat 垫片：Node ≥ 20.12 直接 spawn 抛 EINVAL，须经 cmd.exe；
+ * 含空格的路径再自行加引号（Node 的 shell 包装会被 cmd /s 剥掉最外层引号）。
+ */
+function spawnCodex(command: string, args: readonly string[], stdio: ['pipe', 'pipe', 'ignore']): ChildProcessWithoutNullStreams;
+function spawnCodex(command: string, args: readonly string[], stdio: 'ignore'): ChildProcess;
+function spawnCodex(command: string, args: readonly string[], stdio: 'ignore' | ['pipe', 'pipe', 'ignore']): ChildProcess {
+  const viaShell = process.platform === 'win32' && /\.(cmd|bat)$/i.test(command);
+  const file = viaShell && /\s/.test(command) ? `"${command}"` : command;
+  return spawn(file, args as string[], { stdio, windowsHide: true, ...(viaShell ? { shell: true } : {}) });
+}
+
+/**
  * 读取 Codex CLI 用量：spawn `codex app-server`（read-only），经 stdio JSON-RPC
- * `account/rateLimits/read` 读取；调用方需先用 canSpawnProcesses 判断可用。
+ * `account/read` 确认已用 ChatGPT 账号登录，再 `account/rateLimits/read` 读取窗口与 Bank 额度；
+ * 调用方需先用 canSpawnProcesses 判断可用。
  */
 export async function fetchCodexReading(commandPath: string): Promise<Reading> {
   const command = commandPath.length > 0 ? commandPath : 'codex';
-  const child = spawn(command, ['-s', 'read-only', '-a', 'never', 'app-server'], {
-    stdio: ['pipe', 'pipe', 'ignore'],
-  });
+  const child = spawnCodex(command, ['-s', 'read-only', '-a', 'never', 'app-server'], ['pipe', 'pipe', 'ignore']);
   const rpc = new CodexRpc(child);
   try {
     await withTimeoutMs(
       rpc.request('initialize', { clientInfo: { name: 'ai-usage', title: 'ai-usage', version: '0.1.0' } }),
     );
+    const account = recordOf(recordOf(await withTimeoutMs(rpc.request('account/read', { refreshToken: false })))?.account);
+    if (account?.type !== 'chatgpt') {
+      throw new Error('Codex CLI 未登录 ChatGPT 账号，请先运行 codex login');
+    }
     const response = await withTimeoutMs(rpc.request('account/rateLimits/read'));
-    const result = recordOf(recordOf(response)?.['result']);
+    // CodexRpc 已解包 JSON-RPC 的 result：rateLimits 与 rateLimitResetCredits 是同级字段
+    const result = recordOf(response);
     const rateLimits = recordOf(result?.['rateLimits']);
     const windows = [codexWindow(rateLimits?.['primary']), codexWindow(rateLimits?.['secondary'])].filter(
       (window): window is UsageWindow => window != null,
@@ -471,8 +510,9 @@ export async function fetchCodexReading(commandPath: string): Promise<Reading> {
     return {
       title: 'Codex',
       plan: stringOf(rateLimits?.['planType']),
+      subtitle: stringOf(account.email),
       windows,
-      amounts: [],
+      amounts: codexBankAmounts(result?.['rateLimitResetCredits']),
       fetchedAt: Date.now(),
     };
   } finally {
@@ -498,7 +538,7 @@ export async function probeCodex(command: string): Promise<boolean> {
       }
     };
     try {
-      const child = spawn(command, ['--version'], { stdio: 'ignore' });
+      const child = spawnCodex(command, ['--version'], 'ignore');
       const timer = setTimeout(() => {
         child.kill();
         done(false);
