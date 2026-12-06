@@ -12,15 +12,31 @@ import { findEnvFile, parseEnv } from './env.mjs';
  *   - LICENSE（可选：仓库根 MIT 许可证，分发时附带）
  *   - xdb-ai/THIRD-PARTY-LICENSES.txt（可选：构建时生成，main.js 内打包依赖的许可全文）
  *
- * 返回 { manifest, files: [{ rel, abs }] }，rel 统一用 "/" 分隔。
+ * 返回 { manifest, id, files: [{ rel, abs }] }，rel 统一用 "/" 分隔。
  */
+
+/**
+ * 插件的稳定身份（新清单的 id；迁移前的旧清单只有 name = id）。
+ * 目录名、部署目录、发布包根目录、tag 与资产名都以它为准，显示名（name）不可用于此。
+ */
+export function pluginIdOf(manifest) {
+  const id = typeof manifest.id === 'string' && manifest.id ? manifest.id : manifest.name;
+  if (typeof id !== 'string' || !/^[a-z][a-z0-9-]*$/.test(id)) {
+    throw new Error(`plugin.json 缺少合法的 id（小写 kebab-case）：${JSON.stringify(id)}`);
+  }
+  return id;
+}
+
 export function collectPluginFiles(pluginDir) {
   const manifestPath = path.join(pluginDir, 'plugin.json');
   if (!fs.existsSync(manifestPath)) {
     throw new Error(`未找到 plugin.json: ${manifestPath}`);
   }
   const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
-  if (!manifest.name) throw new Error('plugin.json 缺少 name 字段');
+  const id = pluginIdOf(manifest);
+  if (id !== path.basename(path.resolve(pluginDir))) {
+    throw new Error(`plugin.json 的 id「${id}」与目录名「${path.basename(pluginDir)}」不一致`);
+  }
 
   const files = [];
   const add = (rel, abs) => {
@@ -61,17 +77,17 @@ export function collectPluginFiles(pluginDir) {
   add('LICENSE', path.join(pluginDir, '..', '..', 'LICENSE'));
   add('xdb-ai/THIRD-PARTY-LICENSES.txt', path.join(pluginDir, 'dist', 'xdb-ai', 'THIRD-PARTY-LICENSES.txt'));
 
-  return { manifest, files };
+  return { manifest, id, files };
 }
 
 /**
  * 将一个插件工程的构建产物部署到目标库：
- *   <VAULT_ROOT>/.agents/plugins/<manifest.name>/
+ *   <VAULT_ROOT>/.agents/plugins/<id>/
  *     ├── plugin.json
  *     └── xdb-ai/main.js（可选 styles.css / assets）
  */
 export async function deployPlugin(pluginDir, { silent = false } = {}) {
-  const { manifest, files } = collectPluginFiles(pluginDir);
+  const { id, files } = collectPluginFiles(pluginDir);
 
   const env = parseEnv(findEnvFile(pluginDir));
   const vaultRoot = process.env.VAULT_ROOT || env.VAULT_ROOT;
@@ -79,7 +95,7 @@ export async function deployPlugin(pluginDir, { silent = false } = {}) {
     throw new Error('未配置有效的 VAULT_ROOT，请在工作区 .env 中设置库根目录');
   }
 
-  const target = path.join(vaultRoot, '.agents', 'plugins', manifest.name);
+  const target = path.join(vaultRoot, '.agents', 'plugins', id);
   for (const { rel, abs } of files) {
     const to = path.join(target, rel);
     fs.mkdirSync(path.dirname(to), { recursive: true });
@@ -87,7 +103,7 @@ export async function deployPlugin(pluginDir, { silent = false } = {}) {
   }
 
   if (!silent) {
-    console.log(`[deploy] ${manifest.name} -> ${path.relative(vaultRoot, target)} 完成`);
+    console.log(`[deploy] ${id} -> ${path.relative(vaultRoot, target)} 完成`);
   }
   return target;
 }

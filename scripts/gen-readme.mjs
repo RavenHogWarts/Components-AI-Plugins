@@ -1,9 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { pluginIdOf } from './deploy-lib.mjs';
 
 // 从 plugins/*/plugin.json 重新生成 README 的「已发布插件」区块（PLUGIN-LIST 标记之间）。
 // 版本/描述/下载链接全部取自 plugin.json（单一来源），发版后跑一次：node scripts/gen-readme.mjs
+// 身份（标题、tag、资产名）用 id；描述用顶层 description（本仓库顶层文本为中文，其他语言见 translations）。
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const readmePath = path.join(root, 'README.md');
 const pluginsDir = path.join(root, 'plugins');
@@ -21,9 +23,14 @@ for (const entry of fs.readdirSync(pluginsDir, { withFileTypes: true })) {
   const manifestPath = path.join(pluginsDir, entry.name, 'plugin.json');
   if (!fs.existsSync(manifestPath)) continue;
   const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
-  if (!manifest.name) continue;
+  let id;
+  try {
+    id = pluginIdOf(manifest);
+  } catch {
+    continue;
+  }
   plugins.push({
-    name: manifest.name,
+    name: id,
     version: manifest.version || '0.0.0',
     description: manifest.description || '',
   });

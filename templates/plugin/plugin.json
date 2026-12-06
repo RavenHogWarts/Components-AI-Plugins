@@ -1,25 +1,27 @@
 {
-  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
-  "name": "@NAME@",
+  "id": "@NAME@",
+  "name": "@DISPLAY@",
   "description": "@DESCRIPTION@",
   "version": "0.1.0",
+  "authors": [
+    {
+      "name": "RavenHogWarts",
+      "url": "https://github.com/RavenHogWarts"
+    }
+  ],
+  "platforms": [
+    "all"
+  ],
   "license": "MIT",
-  "author": {
-    "name": "RavenHogWarts",
-    "url": "https://github.com/RavenHogWarts"
-  },
   "homepage": "https://github.com/RavenHogWarts/Components-AI-Plugins/tree/main/plugins/@NAME@",
   "repository": "https://github.com/RavenHogWarts/Components-AI-Plugins",
   "keywords": [],
   "extensions": {
-    "xdb-ai": {
-      "updateUrl": "https://github.com/RavenHogWarts/Components-AI-Plugins"
-    },
-    "io.github.vran-dev.xdb": {
-      "displayName": "@DISPLAY@",
-      "platforms": [
-        "all"
-      ]
+    "io.github.ravenhogwarts.plugins": {
+      "update": {
+        "type": "github-releases",
+        "url": "https://github.com/RavenHogWarts/Components-AI-Plugins"
+      }
     }
   }
 }

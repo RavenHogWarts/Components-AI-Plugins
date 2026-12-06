@@ -2,6 +2,8 @@
 /**
  * 逐个推送插件的版本 tag，并触发 GitHub Actions 的 Release Plugin 工作流。
  *
+ * 目录名即插件 id（与清单 id、部署目录、tag 一致）。
+ *
  * 为什么不用 `git push --tags`：当一次推送包含多个 tag 时，GitHub Actions 不会为
  * 其中的 tag 触发 `push` 工作流（实测：一次推 5 个 tag → 0 个运行）。逐个 `git push
  * origin <tag>` 才能稳定触发。本脚本即为规避该限制而设。
@@ -21,7 +23,7 @@ const args = process.argv.slice(2);
 const all = args.includes('--all');
 const names = all
   ? readdirSync(resolve('plugins'), { withFileTypes: true })
-      .filter((e) => e.isDirectory() && readFileSync(resolve('plugins', e.name, 'plugin.json'), 'utf8').includes('"name"'))
+      .filter((e) => e.isDirectory() && existsSync(resolve('plugins', e.name, 'plugin.json')))
       .map((e) => e.name)
   : args.filter((a) => !a.startsWith('--'));
 
@@ -49,6 +51,14 @@ const ok = (cmd, opts = {}) => {
   }
 };
 const tagOf = (name) => `${name}-v${JSON.parse(readFileSync(resolve('plugins', name, 'plugin.json'), 'utf8')).version}`;
+
+for (const name of names) {
+  const manifest = JSON.parse(readFileSync(resolve('plugins', name, 'plugin.json'), 'utf8'));
+  if (pluginIdOf(manifest) !== name) {
+    console.error(`[fail] plugins/${name}/plugin.json 的 id「${pluginIdOf(manifest)}」与目录名不一致，tag 约定为 <id>-v<version>`);
+    process.exit(1);
+  }
+}
 
 let released = 0;
 for (const name of names) {

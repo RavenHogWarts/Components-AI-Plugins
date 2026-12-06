@@ -1,10 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { pluginIdOf } from './deploy-lib.mjs';
 
 // 用法: node scripts/gh-release.mjs [插件目录] [--dry-run]
-// 将已构建的分发 zip 发布为 GitHub Release（tag = <name>-v<version>），资产 = <name>-v<version>.zip。
-// 前置：pnpm --filter <name> release（生成本地 zip）。
+// 将已构建的分发 zip 发布为 GitHub Release（tag = <id>-v<version>），资产 = <id>-v<version>.zip。
+// 前置：pnpm --filter <id> release（生成本地 zip）。
 let dir = path.resolve(process.argv[2] || process.cwd());
 while (!fs.existsSync(path.join(dir, 'plugin.json'))) {
   const parent = path.dirname(dir);
@@ -17,15 +18,16 @@ while (!fs.existsSync(path.join(dir, 'plugin.json'))) {
 const dryRun = process.argv.includes('--dry-run');
 
 const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'plugin.json'), 'utf8'));
-const { name, version = '0.0.0', description = '' } = manifest;
-const display = manifest.extensions?.['io.github.vran-dev.xdb']?.displayName || name;
-const zip = path.join(dir, 'dist', 'release', `${name}-v${version}.zip`);
+const id = pluginIdOf(manifest);
+const { version = '0.0.0', description = '' } = manifest;
+const display = typeof manifest.name === 'string' && manifest.name ? manifest.name : id;
+const zip = path.join(dir, 'dist', 'release', `${id}-v${version}.zip`);
 if (!fs.existsSync(zip)) {
-  console.error(`[gh-release] 缺少分发 zip: ${zip}，请先运行 pnpm --filter ${name} release`);
+  console.error(`[gh-release] 缺少分发 zip: ${zip}，请先运行 pnpm --filter ${id} release`);
   process.exit(1);
 }
 
-const tag = `${name}-v${version}`;
+const tag = `${id}-v${version}`;
 const title = `${display} v${version}`;
 const notes = description || title;
 const args = ['release', 'create', tag, zip, '--title', title, '--notes', notes];

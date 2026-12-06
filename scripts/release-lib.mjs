@@ -11,24 +11,24 @@ import { collectPluginFiles } from './deploy-lib.mjs';
  * 返回 zip 绝对路径。
  */
 export async function releasePlugin(pluginDir, { silent = false } = {}) {
-  const { manifest, files } = collectPluginFiles(pluginDir);
+  const { manifest, id, files } = collectPluginFiles(pluginDir);
 
   const version = manifest.version || '0.0.0';
-  const zipName = `${manifest.name}-v${version}.zip`;
+  const zipName = `${id}-v${version}.zip`;
   const outDir = path.join(pluginDir, 'dist', 'release');
   fs.mkdirSync(outDir, { recursive: true });
   const outPath = path.join(outDir, zipName);
 
   const zip = new AdmZip();
   for (const { rel, abs } of files) {
-    zip.addFile(`${manifest.name}/${rel}`, fs.readFileSync(abs));
+    zip.addFile(`${id}/${rel}`, fs.readFileSync(abs));
   }
   zip.writeZip(outPath);
 
   const size = fs.statSync(outPath).size;
   if (!silent) {
-    console.log(`[release] ${manifest.name}@${version} -> dist/release/${zipName}（${(size / 1024).toFixed(1)} KB，${files.length} 个文件）`);
-    for (const { rel } of files) console.log(`  - ${manifest.name}/${rel}`);
+    console.log(`[release] ${id}@${version} -> dist/release/${zipName}（${(size / 1024).toFixed(1)} KB，${files.length} 个文件）`);
+    for (const { rel } of files) console.log(`  - ${id}/${rel}`);
   }
   return outPath;
 }

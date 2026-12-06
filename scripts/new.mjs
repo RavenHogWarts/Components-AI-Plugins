@@ -54,5 +54,6 @@ const walk = (dir) => {
 walk(templateDir);
 console.log(`已生成 plugins/${name}（显示名：${tokens['@DISPLAY@']}）`);
 console.log('后续：');
+console.log('  为 plugin.json 补 translations（zh-CN / zh-TW / en 的 name 与 description）');
 console.log(`  pnpm install`);
 console.log(`  pnpm --filter ${name} deploy`);
