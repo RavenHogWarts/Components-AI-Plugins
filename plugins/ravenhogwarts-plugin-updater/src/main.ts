@@ -4,10 +4,20 @@ import { createElement } from 'react';
 import { createReactView, mountSettingsView, SettingsStore } from 'ai-plugin-kit';
 import { PackageInstaller } from './installer';
 import { ListButtons } from './listButtons';
-import { BRAND, currentVersionOf, displayNameOf, errorMessage, isExternal, readUpdateUrl } from './manifest';
+import {
+  BRAND,
+  currentVersionOf,
+  displayNameOf,
+  errorMessage,
+  hasInvalidUpdateSource,
+  idOf,
+  isExternal,
+  parseGithubRepo,
+  readUpdateSource,
+} from './manifest';
 import { PluginUpdaterSettings, type SettingsInput, type UpdateSettings } from './settings';
 import { compareVersions } from './semver';
-import { parseGithubRepo, pickFromReleases, UpdateSource, type ReleaseCache } from './source';
+import { pickFromReleases, UpdateSource, type ReleaseCache } from './source';
 import { UpdateStore } from './store';
 import { createUi, type Ui } from './ui';
 
@@ -33,7 +43,7 @@ export default class PluginUpdaterPlugin extends Plugin<typeof INJECT> {
   private buttons!: ListButtons;
   private releases: (() => void)[] = [];
   private readyTimer?: ReturnType<typeof setTimeout>;
-  /** 未声明 updateUrl、但在默认源里能找到发布包的插件名；由最近一次全量检查得出 */
+  /** 未声明更新来源、但在默认源里能找到发布包的插件 id；由最近一次全量检查得出 */
   private implicit = new Set<string>();
   /** 最近一次 pluginManager.list() 的快照。list 是异步的，而按钮注入与设置视图需要同步读取 */
   private plugins: readonly PluginInfo[] = [];
@@ -44,8 +54,8 @@ export default class PluginUpdaterPlugin extends Plugin<typeof INJECT> {
     this.installer = new PackageInstaller(httpClient, files);
     this.ui = createUi();
 
-    // 默认源的缺省值取本插件清单声明的仓库；用户清空（存成 ""）后保持关闭
-    const defaultSource = readUpdateUrl(this.api.manifest) ?? '';
+    // 默认源的缺省值取本插件清单声明的仓库地址；用户清空（存成 ""）后保持关闭
+    const defaultSource = readUpdateSource(this.api.manifest)?.url ?? '';
     const parse = (raw: unknown): UpdateSettings => ({
       defaultSource:
         raw && typeof (raw as UpdateSettings).defaultSource === 'string'
@@ -58,7 +68,7 @@ export default class PluginUpdaterPlugin extends Plugin<typeof INJECT> {
     this.buttons = new ListButtons({
       tracked: () => this.tracked(),
       store: this.store,
-      onClick: (name) => void this.activate(name),
+      onClick: (id) => void this.activate(id),
     });
     this.buttons.start();
 
@@ -79,7 +89,7 @@ export default class PluginUpdaterPlugin extends Plugin<typeof INJECT> {
       settings: this.preferences,
       tracked: () => this.tracked(),
       onCheckAll: () => void this.checkAll(),
-      onActivate: (name) => void this.activate(name),
+      onActivate: (id) => void this.activate(id),
       onDefaultSourceChange: (value) => void this.preferences.update({ defaultSource: value }),
     }));
   }
@@ -107,11 +117,14 @@ export default class PluginUpdaterPlugin extends Plugin<typeof INJECT> {
     this.buttons?.scan();
   }
 
-  /** 受管插件：清单声明了 updateUrl，或被默认源收录 */
+  /** 受管插件：清单声明了更新来源（含声明不合法的，便于报错），或被默认源收录 */
   private tracked(): readonly PluginInfo[] {
-    return this.plugins.filter(
-      (info) => isExternal(info) && (readUpdateUrl(info.manifest) !== undefined || this.implicit.has(info.manifest.name)),
-    );
+    return this.plugins.filter((info) => this.isTracked(info));
+  }
+
+  private isTracked(info: PluginInfo): boolean {
+    if (!isExternal(info)) return false;
+    return Boolean(readUpdateSource(info.manifest)) || hasInvalidUpdateSource(info.manifest) || this.implicit.has(idOf(info));
   }
 
   /** 默认更新源；只有 GitHub 仓库地址才能枚举发布包，其他形态不参与兜底 */
@@ -129,63 +142,70 @@ export default class PluginUpdaterPlugin extends Plugin<typeof INJECT> {
     this.store.beginAll();
     try {
       const cache: ReleaseCache = new Map();
-      const explicit = externals.filter((info) => readUpdateUrl(info.manifest) !== undefined);
-      const undeclared = fallback ? externals.filter((info) => readUpdateUrl(info.manifest) === undefined) : [];
+      const explicit = externals.filter((info) => readUpdateSource(info.manifest) || hasInvalidUpdateSource(info.manifest));
+      const undeclared = fallback ? externals.filter((info) => !this.isDeclared(info)) : [];
       const next = new Set<string>();
       if (fallback && undeclared.length > 0) {
         try {
           const releases = await this.source.releases(parseGithubRepo(fallback) as { owner: string; repo: string }, signal, cache);
           for (const info of undeclared) {
-            if (pickFromReleases(releases, info.manifest.name)) next.add(info.manifest.name);
+            if (pickFromReleases(releases, idOf(info))) next.add(idOf(info));
           }
         } catch (error) {
-          if (!signal.aborted) console.warn(`[${BRAND}] 读取默认源失败，仅检查已声明地址的插件`, error);
+          if (!signal.aborted) console.warn(`[${BRAND}] 读取默认源失败，仅检查已声明来源的插件`, error);
         }
       }
       if (signal.aborted) return;
       this.implicit = next;
-      await Promise.all([...explicit, ...undeclared.filter((info) => next.has(info.manifest.name))].map((info) => this.checkOne(info, cache)));
+      await Promise.all([...explicit, ...undeclared.filter((info) => next.has(idOf(info)))].map((info) => this.checkOne(info, cache)));
     } finally {
       if (!signal.aborted) this.store.endAll();
     }
   }
 
+  private isDeclared(info: PluginInfo): boolean {
+    return Boolean(readUpdateSource(info.manifest)) || hasInvalidUpdateSource(info.manifest);
+  }
+
   private async checkOne(info: PluginInfo, cache?: ReleaseCache): Promise<void> {
-    const name = info.manifest.name;
+    const id = idOf(info);
     const signal = this.api.signal;
-    const fallback = readUpdateUrl(info.manifest) ? undefined : this.fallbackSource();
-    this.store.set(name, { state: 'checking' });
+    const fallback = this.isDeclared(info) ? undefined : this.fallbackSource();
+    this.store.set(id, { state: 'checking' });
     try {
+      if (hasInvalidUpdateSource(info.manifest)) {
+        throw new Error('更新声明无效：extensions["io.github.ravenhogwarts.plugins"].update 需要 type（github-releases | manifest）与 url');
+      }
       const candidate = await this.source.latest(info, signal, cache, fallback);
       const checkedAt = Date.now();
       if (candidate && compareVersions(candidate.version, currentVersionOf(info)) > 0) {
-        this.store.set(name, {
+        this.store.set(id, {
           state: 'available',
           latest: candidate.version,
           url: candidate.url,
           notes: candidate.notes,
-          updateUrl: UpdateSource.resolveSource(info, fallback),
+          source: UpdateSource.resolve(info, fallback)?.url,
           checkedAt,
         });
       } else {
-        this.store.set(name, { state: 'up-to-date', latest: candidate?.version ?? currentVersionOf(info), checkedAt });
+        this.store.set(id, { state: 'up-to-date', latest: candidate?.version ?? currentVersionOf(info), checkedAt });
       }
     } catch (error) {
       if (signal.aborted) return;
-      this.store.set(name, { state: 'error', message: errorMessage(error) });
+      this.store.set(id, { state: 'error', message: errorMessage(error) });
     }
   }
 
   /** 列表按钮 / 设置视图入口：未检查或已过期则先检查，再按结果提示或进入更新确认。 */
-  private async activate(name: string): Promise<void> {
+  private async activate(id: string): Promise<void> {
     await this.refreshPlugins();
-    const info = this.tracked().find((item) => item.manifest.name === name);
+    const info = this.tracked().find((item) => idOf(item) === id);
     if (!info) return;
-    let entry = this.store.get(name);
+    let entry = this.store.get(id);
     if (!entry || entry.state === 'error' || entry.state === 'up-to-date') {
       await this.checkOne(info);
       if (this.api.signal.aborted) return;
-      entry = this.store.get(name);
+      entry = this.store.get(id);
     }
     const display = displayNameOf(info);
     switch (entry?.state) {
@@ -212,22 +232,22 @@ export default class PluginUpdaterPlugin extends Plugin<typeof INJECT> {
   }
 
   private async update(info: PluginInfo, entry: AvailableEntry): Promise<void> {
-    const name = info.manifest.name;
-    this.store.set(name, { state: 'updating', latest: entry.latest });
+    const id = idOf(info);
+    this.store.set(id, { state: 'updating', latest: entry.latest });
     try {
-      await this.installer.install(info, entry.url, this.api.signal, entry.updateUrl);
+      await this.installer.install(info, entry.url, this.api.signal);
       // 新契约没有 reload：文件变更后须先 disable 再 enable，同一插件的控制操作按顺序 await。
       // 自更新时 disable 会中止本插件的 signal，但 enable 仍必须执行，否则插件停留在禁用状态
-      await this.dependencies.pluginManager.disable(name);
-      await this.dependencies.pluginManager.enable(name);
+      await this.dependencies.pluginManager.disable(id);
+      await this.dependencies.pluginManager.enable(id);
       // 自更新：本次加载已结束，后续状态由新实例负责，不得再触碰旧 store/DOM
       if (this.api.signal.aborted) return;
-      this.store.set(name, { state: 'up-to-date', latest: entry.latest, checkedAt: Date.now() });
+      this.store.set(id, { state: 'up-to-date', latest: entry.latest, checkedAt: Date.now() });
       this.ui.toast(`${BRAND}：${displayNameOf(info)} 已更新到 v${entry.latest}`, 'success');
     } catch (error) {
       if (this.api.signal.aborted) return;
       const message = errorMessage(error);
-      this.store.set(name, { state: 'error', message: `更新失败：${message}` });
+      this.store.set(id, { state: 'error', message: `更新失败：${message}` });
       this.ui.toast(`${BRAND}：${displayNameOf(info)} 更新失败：${message}`, 'error');
     }
   }

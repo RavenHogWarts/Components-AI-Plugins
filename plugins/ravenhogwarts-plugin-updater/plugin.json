@@ -1,13 +1,18 @@
 {
-  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
-  "name": "ravenhogwarts-plugin-updater",
-  "description": "RavenHogWarts 插件更新器（非官方）：在 AI 设置的插件列表中为声明了更新地址（extensions['xdb-ai'].updateUrl）的插件提供检查/更新按钮，从 GitHub Releases 或版本清单获取新版本，下载覆盖后自动重载。",
-  "version": "0.1.2",
+  "id": "ravenhogwarts-plugin-updater",
+  "name": "插件更新器（RavenHogWarts）",
+  "description": "RavenHogWarts 插件更新器（非官方）：在 AI 设置的插件列表中为声明了更新来源（extensions['io.github.ravenhogwarts.plugins'].update）的插件提供检查/更新按钮，从 GitHub Releases 或版本清单获取新版本，下载覆盖后自动重载。",
+  "version": "0.2.0",
+  "authors": [
+    {
+      "name": "RavenHogWarts",
+      "url": "https://github.com/RavenHogWarts"
+    }
+  ],
+  "platforms": [
+    "all"
+  ],
   "license": "MIT",
-  "author": {
-    "name": "RavenHogWarts",
-    "url": "https://github.com/RavenHogWarts"
-  },
   "homepage": "https://github.com/RavenHogWarts/Components-AI-Plugins/tree/main/plugins/ravenhogwarts-plugin-updater",
   "repository": "https://github.com/RavenHogWarts/Components-AI-Plugins",
   "keywords": [
@@ -15,15 +20,26 @@
     "release",
     "plugin-manager"
   ],
-  "extensions": {
-    "xdb-ai": {
-      "updateUrl": "https://github.com/RavenHogWarts/Components-AI-Plugins"
+  "translations": {
+    "zh-CN": {
+      "name": "插件更新器（RavenHogWarts）",
+      "description": "RavenHogWarts 插件更新器（非官方）：在 AI 设置的插件列表中为声明了更新来源（extensions['io.github.ravenhogwarts.plugins'].update）的插件提供检查/更新按钮，从 GitHub Releases 或版本清单获取新版本，下载覆盖后自动重载。"
     },
-    "io.github.vran-dev.xdb": {
-      "displayName": "插件更新器（RavenHogWarts）",
-      "platforms": [
-        "all"
-      ]
+    "zh-TW": {
+      "name": "外掛更新器（RavenHogWarts）",
+      "description": "RavenHogWarts 外掛更新器（非官方）：在 AI 設定的外掛列表中，為宣告了更新來源（extensions['io.github.ravenhogwarts.plugins'].update）的外掛提供檢查/更新按鈕，從 GitHub Releases 或版本清單取得新版本，下載覆蓋後自動重新載入。"
+    },
+    "en": {
+      "name": "Plugin Updater (RavenHogWarts)",
+      "description": "Unofficial RavenHogWarts plugin updater: adds check/update buttons to the AI Settings plugin list for plugins that declare an update source (extensions['io.github.ravenhogwarts.plugins'].update), fetches new versions from GitHub Releases or a version manifest, installs them over the existing files and reloads."
+    }
+  },
+  "extensions": {
+    "io.github.ravenhogwarts.plugins": {
+      "update": {
+        "type": "github-releases",
+        "url": "https://github.com/RavenHogWarts/Components-AI-Plugins"
+      }
     }
   }
 }

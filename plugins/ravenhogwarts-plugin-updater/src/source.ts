@@ -1,17 +1,12 @@
 import type { HttpClient, PluginInfo } from '@obsidian-components/ai-api';
 import { compareVersions } from './semver';
-import { readUpdateUrl } from './manifest';
+import { idOf, parseGithubRepo, readUpdateSource, type GithubRepo, type UpdateSourceDecl } from './manifest';
 
 /** 一个可安装的发布版本：version 为目标版本，url 为分发包（zip）地址。 */
 export interface ReleaseCandidate {
   readonly version: string;
   readonly url: string;
   readonly notes?: string;
-}
-
-export interface GithubRepo {
-  readonly owner: string;
-  readonly repo: string;
 }
 
 interface GithubRelease {
@@ -25,31 +20,31 @@ interface GithubRelease {
   }[];
 }
 
-/** 自托管版本清单（updateUrl 直接指向一个 JSON）的契约。name 存在时必须与插件名一致。 */
+/** 自托管版本清单（type: "manifest" 指向的 JSON）的契约。id 须与插件 id 一致；name 为旧字段别名。 */
 interface ManifestFile {
   readonly version: string;
   readonly url: string;
   readonly notes?: string;
+  readonly id?: string;
   readonly name?: string;
+  readonly prerelease?: boolean;
 }
 
-const GITHUB_REPO = /^https?:\/\/(?:www\.)?github\.com\/([^/]+)\/([^/?#]+?)(?:\.git)?\/?(?:[?#].*)?$/i;
 const USER_AGENT = 'RavenHogWarts-plugin-updater';
 
 /** 同一仓库的发布列表在一个检查周期内只请求一次（GitHub 匿名 API 每小时 60 次）。 */
 export type ReleaseCache = Map<string, Promise<readonly GithubRelease[]>>;
 
-export function parseGithubRepo(url: string): GithubRepo | null {
-  const match = GITHUB_REPO.exec(url.trim());
-  return match ? { owner: match[1], repo: match[2] } : null;
-}
-
-/** 从发布列表里挑出 `<name>-v<version>.zip` 资产的最高版本；没有则 null。 */
-export function pickFromReleases(releases: readonly GithubRelease[], pluginName: string): ReleaseCandidate | null {
-  const assetPattern = new RegExp(`^${escapeRegExp(pluginName)}-v(.+)\\.zip$`);
+/** 从发布列表里挑出 `<id>-v<version>.zip` 资产的最高版本；没有则 null。 */
+export function pickFromReleases(
+  releases: readonly GithubRelease[],
+  pluginId: string,
+  includePrerelease = false,
+): ReleaseCandidate | null {
+  const assetPattern = new RegExp(`^${escapeRegExp(pluginId)}-v(.+)\\.zip$`);
   let best: ReleaseCandidate | null = null;
   for (const release of releases) {
-    if (release.draft || release.prerelease) continue;
+    if (release.draft || (!includePrerelease && release.prerelease)) continue;
     for (const asset of release.assets) {
       const match = assetPattern.exec(asset.name);
       if (!match || !asset.browser_download_url) continue;
@@ -65,31 +60,29 @@ export function pickFromReleases(releases: readonly GithubRelease[], pluginName:
 }
 
 /**
- * 把更新地址解析为最新可安装版本。
- * 两种地址形态：
- *  - GitHub 仓库（https://github.com/<owner>/<repo>）：从 Releases 的资产里取 `<name>-v<version>.zip` 的最高版本；
- *  - 其他 URL：视为自托管版本清单 JSON（{ version, url, notes?, name? }）。
- * 插件未声明地址时使用 fallback（默认更新源，仅支持 GitHub 仓库形态）。
+ * 把更新声明解析为最新可安装版本。
+ * 未声明时使用 fallback（默认更新源，仅支持 GitHub 仓库形态）。
  */
 export class UpdateSource {
   constructor(private readonly http: HttpClient) {}
 
-  /** 解析某个插件实际生效的更新地址：清单声明优先，否则回退到默认源。 */
-  static resolveSource(info: PluginInfo, fallback?: string): string | undefined {
-    return readUpdateUrl(info.manifest) ?? (fallback && parseGithubRepo(fallback) ? fallback.trim() : undefined);
+  /** 实际生效的声明：清单声明优先，否则回退到默认源 */
+  static resolve(info: PluginInfo, fallback?: string): UpdateSourceDecl | undefined {
+    const declared = readUpdateSource(info.manifest);
+    if (declared) return declared;
+    return fallback ? { type: 'github-releases', url: fallback.trim(), prerelease: false, legacy: false } : undefined;
   }
 
-  async latest(
-    info: PluginInfo,
-    signal: AbortSignal,
-    cache?: ReleaseCache,
-    fallback?: string,
-  ): Promise<ReleaseCandidate | null> {
-    const source = UpdateSource.resolveSource(info, fallback);
+  async latest(info: PluginInfo, signal: AbortSignal, cache?: ReleaseCache, fallback?: string): Promise<ReleaseCandidate | null> {
+    const source = UpdateSource.resolve(info, fallback);
     if (!source) return null;
-    const github = parseGithubRepo(source);
-    if (github) return this.fromGithub(info.manifest.name, github, signal, cache);
-    return this.fromManifest(info.manifest.name, source, signal);
+    const pluginId = idOf(info);
+    if (source.type === 'github-releases') {
+      const repo = parseGithubRepo(source.url);
+      if (!repo) throw new Error(`更新地址不是 GitHub 仓库：${source.url}`);
+      return pickFromReleases(await this.releases(repo, signal, cache), pluginId, source.prerelease);
+    }
+    return this.fromManifest(pluginId, source.url, signal);
   }
 
   /** 读取一个仓库的发布列表；同一 cache 内同仓库只请求一次。 */
@@ -101,15 +94,6 @@ export class UpdateSource {
       cache?.set(key, releases);
     }
     return releases;
-  }
-
-  private async fromGithub(
-    pluginName: string,
-    repo: GithubRepo,
-    signal: AbortSignal,
-    cache?: ReleaseCache,
-  ): Promise<ReleaseCandidate | null> {
-    return pickFromReleases(await this.releases(repo, signal, cache), pluginName);
   }
 
   private async fetchReleases(owner: string, repo: string, signal: AbortSignal): Promise<readonly GithubRelease[]> {
@@ -134,7 +118,7 @@ export class UpdateSource {
     return data as GithubRelease[];
   }
 
-  private async fromManifest(pluginName: string, url: string, signal: AbortSignal): Promise<ReleaseCandidate | null> {
+  private async fromManifest(pluginId: string, url: string, signal: AbortSignal): Promise<ReleaseCandidate | null> {
     const response = await this.http.request({ url, method: 'GET', headers: { 'User-Agent': USER_AGENT }, signal });
     if (response.status !== 200) {
       throw new Error(`读取更新清单失败（HTTP ${response.status}）`);
@@ -143,8 +127,9 @@ export class UpdateSource {
     if (typeof data.version !== 'string' || typeof data.url !== 'string') {
       throw new Error('更新清单缺少 version 或 url');
     }
-    if (data.name && data.name !== pluginName) {
-      throw new Error(`更新清单属于 ${data.name}，与 ${pluginName} 不匹配`);
+    const declaredId = data.id ?? data.name;
+    if (declaredId && declaredId !== pluginId) {
+      throw new Error(`更新清单属于 ${declaredId}，与 ${pluginId} 不匹配`);
     }
     return {
       version: data.version,

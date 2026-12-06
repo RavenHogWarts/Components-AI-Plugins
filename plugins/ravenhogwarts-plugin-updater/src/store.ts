@@ -7,8 +7,8 @@ export type Entry =
       readonly latest: string;
       readonly url: string;
       readonly notes?: string;
-      /** 实际生效的更新地址（清单声明或默认源），更新时写回包内清单以固定来源 */
-      readonly updateUrl?: string;
+      /** 实际生效的更新来源（清单声明或默认源），确认弹窗与排障时展示 */
+      readonly source?: string;
       readonly checkedAt: number;
     }
   | { readonly state: 'updating'; readonly latest: string }

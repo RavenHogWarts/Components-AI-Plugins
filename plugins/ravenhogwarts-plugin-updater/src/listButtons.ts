@@ -1,5 +1,5 @@
 import type { PluginInfo } from '@obsidian-components/ai-api';
-import { BRAND, displayNameOf } from './manifest';
+import { BRAND, descriptionCandidatesOf, displayNameOf, idOf, nameCandidatesOf } from './manifest';
 import { ICONS } from './icons';
 import type { Entry, UpdateStore } from './store';
 
@@ -52,7 +52,7 @@ export class ListButtons {
     private readonly deps: {
       readonly tracked: () => readonly PluginInfo[];
       readonly store: UpdateStore;
-      readonly onClick: (name: string) => void;
+      readonly onClick: (id: string) => void;
     },
   ) {
     this.observer = new MutationObserver((records) => {
@@ -89,8 +89,9 @@ export class ListButtons {
         chip?.remove();
         continue;
       }
-      const entry = this.deps.store.get(info.manifest.name);
-      if (!button) container.prepend(this.createButton(info.manifest.name));
+      const id = idOf(info);
+      const entry = this.deps.store.get(id);
+      if (!button) container.prepend(this.createButton(id));
       this.render(container, info, entry);
     }
   }
@@ -118,7 +119,7 @@ export class ListButtons {
     if (!chip) {
       chip = container.ownerDocument.createElement('span');
       chip.className = 'xdb--Chip xdb--PUChip';
-      chip.setAttribute(CHIP_ATTR, info.manifest.name);
+      chip.setAttribute(CHIP_ATTR, idOf(info));
       chip.setAttribute('data-variant', 'plain');
       chip.setAttribute('data-color', 'accent');
       container.prepend(chip);
@@ -126,11 +127,11 @@ export class ListButtons {
     chip.textContent = `v${version}`;
   }
 
-  private createButton(name: string): HTMLButtonElement {
+  private createButton(id: string): HTMLButtonElement {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'xdb--Button xdb--IconButton xdb--PUButton';
-    button.setAttribute(BUTTON_ATTR, name);
+    button.setAttribute(BUTTON_ATTR, id);
     button.setAttribute('data-shape', 'default');
     button.setAttribute('data-size', 'xs');
     button.setAttribute('data-slot', 'icon-button');
@@ -138,15 +139,18 @@ export class ListButtons {
     // 列表里只有图标，署名放进提示，与其他按钮区分开
     button.title = `${BRAND}（非官方）`;
     button.addEventListener('click', (event) => {
-      // 列表行自身可能绑定点击（展开设置），阻止冒泡，且每次按名字重新解析以免闭包持有过期清单
+      // 列表行自身可能绑定点击（展开设置），阻止冒泡，且每次按 id 重新解析以免闭包持有过期清单
       event.preventDefault();
       event.stopPropagation();
-      this.deps.onClick(name);
+      this.deps.onClick(id);
     });
     return button;
   }
 
-  /** 行标题 = displayName + 版本角标；同名时用描述文本区分。 */
+  /**
+   * 行标题显示的是按界面语言选出的名称（顶层 name 或某个翻译），与清单原文字未必相同，
+   * 因此按「全部候选名」匹配；行上显示同名但描述对不上的（如与官方插件重名）不属于受管插件。
+   */
   private matchRow(row: HTMLElement, tracked: readonly PluginInfo[]): PluginInfo | undefined {
     const title = row.querySelector<HTMLElement>('.xdb--SettingRowTitle');
     if (!title) return undefined;
@@ -155,14 +159,13 @@ export class ListButtons {
       if (node instanceof Element && node.classList.contains('xdb--PluginVersion')) continue;
       text += node.textContent ?? '';
     }
-    const candidates = tracked.filter((info) => displayNameOf(info) === text.trim());
-    if (candidates.length <= 1) return candidates[0];
-    const description = row.querySelector('.xdb--SettingRowDescription')?.textContent?.trim();
-    return (
-      candidates.find((info) => (info.manifest.description ?? '').trim() === description) ?? candidates[0]
-    );
+    const candidates = tracked.filter((info) => nameCandidatesOf(info).has(text.trim()));
+    if (candidates.length === 0) return undefined;
+    const description = row.querySelector('.xdb--SettingRowDescription')?.textContent?.trim() ?? '';
+    if (!description) return candidates[0];
+    const matched = candidates.filter((info) => descriptionCandidatesOf(info).has(description));
+    return matched.length > 0 ? matched[0] : undefined;
   }
-
   private isRelevant(records: MutationRecord[]): boolean {
     return records.some((record) => {
       for (const node of record.addedNodes) {

@@ -1,7 +1,6 @@
-import type { FileApi, HttpClient, PluginInfo, PluginManifest } from '@obsidian-components/ai-api';
+import type { FileApi, HttpClient, PluginInfo } from '@obsidian-components/ai-api';
 import { unzipSync } from 'fflate';
-import { readUpdateUrl } from './manifest';
-import { parseGithubRepo } from './source';
+import { idOf } from './manifest';
 
 interface PackageFile {
   readonly rel: string;
@@ -10,12 +9,12 @@ interface PackageFile {
 
 /** 插件自身保存的数据，任何安装包都不得覆盖。 */
 const PROTECTED_FILES = new Set(['data.json']);
-const PLATFORM_KEY = 'xdb-ai';
 
 /**
  * 下载分发包并覆盖写入目标插件目录。
  * 只覆盖包内包含的文件，不删除目录中的其他内容（data.json、skills 等保持原样）；
  * 因此中途失败会留下新旧混合的目录，重载后由加载器报错定位，需重新更新。
+ * 包内 plugin.json 原样落盘：更新来源以包内声明为准，不改写任何插件的清单。
  */
 export class PackageInstaller {
   constructor(
@@ -23,15 +22,10 @@ export class PackageInstaller {
     private readonly files: FileApi,
   ) {}
 
-  async install(
-    info: PluginInfo,
-    url: string,
-    signal: AbortSignal,
-    injectUpdateUrl?: string,
-  ): Promise<readonly string[]> {
+  async install(info: PluginInfo, url: string, signal: AbortSignal): Promise<readonly string[]> {
     if (!info.path) throw new Error('内置插件没有包目录，无法更新');
     const bytes = await this.download(url, signal);
-    const entries = extractPackage(bytes, info.manifest.name, preserveUpdateUrl(info.manifest, injectUpdateUrl));
+    const entries = extractPackage(bytes, idOf(info));
     const separator = info.path.includes('\\') ? '\\' : '/';
     const base = info.path.replace(/[\\/]+$/, '');
     // plugin.json 最后写入：中途失败时旧清单仍在，重载后报错可定位
@@ -60,34 +54,11 @@ export class PackageInstaller {
 }
 
 /**
- * 包内清单缺少 updateUrl 时写入本地已声明的更新地址（或本次实际使用的默认源）。
- * 更新源属于已安装实例的配置（类似 data.json），否则更新到未采用该约定的旧版本后插件会脱离管理。
- */
-function preserveUpdateUrl(
-  manifest: PluginManifest,
-  injected?: string,
-): (manifestText: string) => string {
-  const local = readUpdateUrl(manifest) ?? (injected && parseGithubRepo(injected) ? injected.trim() : undefined);
-  return (manifestText: string) => {
-    if (!local) return manifestText;
-    const incoming = JSON.parse(manifestText) as { extensions?: Record<string, unknown> };
-    const platform = { ...(incoming.extensions?.[PLATFORM_KEY] as object | undefined) };
-    if (typeof (platform as Record<string, unknown>).updateUrl === 'string') return manifestText;
-    const extensions = { ...(incoming.extensions ?? {}), [PLATFORM_KEY]: { ...platform, updateUrl: local } };
-    return JSON.stringify({ ...incoming, extensions }, null, 2);
-  };
-}
-
-/**
  * 解包并以 plugin.json 所在目录为包根，返回根下的相对路径集合。
- * 校验：包内清单 name 必须与目标插件一致；拒绝越界路径；跳过 data.json。
- * transformManifest 可改写即将落盘的 plugin.json 文本（校验基于包内原文）。
+ * 校验：包内清单身份必须与目标插件一致（新清单看 id，旧清单只有 name = id）；
+ * 拒绝越界路径；跳过 data.json。
  */
-export function extractPackage(
-  bytes: Uint8Array,
-  pluginName: string,
-  transformManifest: (manifestText: string) => string = (text) => text,
-): PackageFile[] {
+export function extractPackage(bytes: Uint8Array, pluginId: string): PackageFile[] {
   let unzipped: Record<string, Uint8Array>;
   try {
     unzipped = unzipSync(bytes);
@@ -109,9 +80,10 @@ export function extractPackage(
   }
   if (!manifestRaw) throw new Error('安装包缺少 plugin.json');
   const manifestText = new TextDecoder().decode(unzipped[manifestRaw]);
-  const manifest = JSON.parse(manifestText) as { name?: unknown };
-  if (manifest.name !== pluginName) {
-    throw new Error(`安装包属于「${typeof manifest.name === 'string' ? manifest.name : '未知插件'}」，与「${pluginName}」不匹配`);
+  const manifest = JSON.parse(manifestText) as { id?: unknown; name?: unknown };
+  const packageId = typeof manifest.id === 'string' ? manifest.id : manifest.name;
+  if (packageId !== pluginId) {
+    throw new Error(`安装包属于「${typeof packageId === 'string' ? packageId : '未知插件'}」，与「${pluginId}」不匹配`);
   }
 
   const encoder = new TextEncoder();
@@ -122,7 +94,7 @@ export function extractPackage(
     const segments = rel.split('/');
     // 越界路径（..、绝对路径、空段）直接丢弃，绝不写入包目录之外
     if (!rel || PROTECTED_FILES.has(rel) || segments.some((segment) => segment === '..' || segment === '')) continue;
-    result.push({ rel, data: rel === 'plugin.json' ? encoder.encode(transformManifest(manifestText)) : unzipped[raw] });
+    result.push({ rel, data: rel === 'plugin.json' ? encoder.encode(manifestText) : unzipped[raw] });
   }
   return result;
 }
