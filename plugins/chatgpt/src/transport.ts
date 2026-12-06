@@ -1,17 +1,27 @@
 import type { HttpClient, HttpRequest, HttpResponse } from '@obsidian-components/ai-api';
 import type { ChatGptAuth } from './auth';
 import type { ChatGptCatalog } from './models';
-import { API_ORIGIN, SiwcError } from './siwc';
+import { API_ORIGIN, requestUserAgent, SiwcError } from './siwc';
 
 export const MODELS_PATH = '/v1/models';
 const RESPONSES_PATH = '/v1/responses';
 /** 401 后丢弃访问令牌并用刷新后的令牌重试的次数上限 */
 const MAX_UNAUTHORIZED_RETRIES = 1;
+/** 工具形态被拒（400）后换另一种形态重试的次数上限 */
+const MAX_SHAPE_RETRIES = 1;
 const MAX_ERROR_TEXT = 300;
 
 type ApiHeaders = Readonly<Record<string, string>>;
 type StreamBody = ReadableStream<Uint8Array> | null;
 type AnyResponse = HttpResponse<ArrayBuffer> | HttpResponse<StreamBody>;
+
+/**
+ * /v1/responses 请求体形态：
+ * - siwc：官方 SIWC 文档形式（system→developer、工具改为 additional_tools 输入项）；
+ * - native：官方 chatgpt-plan 插件形式（仅删不支持字段，保留原角色与扁平 tools）。
+ * 服务端实际接受哪种未真机确认，先按 siwc 发送，被拒时自动换 native 并记住结果。
+ */
+export type RequestShape = 'siwc' | 'native';
 
 /** 插件装载期间共享的 ChatGPT 运行状态：授权与底层 HTTP（app.httpClient 选择点） */
 export interface ChatGptShared {
@@ -19,6 +29,8 @@ export interface ChatGptShared {
   readonly http: HttpClient;
   readonly signal: AbortSignal;
   readonly catalog: ChatGptCatalog;
+  /** 当前采用的请求体形态（自适应后跨请求保持） */
+  readonly shape: { current: RequestShape };
 }
 
 /** 内部标记头：本插件的请求经 options.extraHeaders 发出，installClient 的 matches 据此捕获，转发前移除 */
@@ -34,7 +46,8 @@ export function chatgptMatches(request: HttpRequest): boolean {
  * - 凭据只发往 https://api.openai.com/v1/*；
  * - POST /v1/responses 改写请求体（SIWC Preview limitations）；上游始终 SSE：stream() 透传并观测终态，
  *   request() 消费事件流并聚合为完整 response JSON；
- * - 401 丢弃访问令牌后重试一次；最终失败写入 data.json.lastError（设置页与 ai-usage 读取）。
+ * - 401（令牌失效）丢弃访问令牌后重试一次；400 指向 input/tools 时换另一种请求体形态重试一次；
+ * - 最终失败写入 data.json.lastError（设置页与 ai-usage 读取）。
  */
 export function createChatGptHttpClient(shared: ChatGptShared): HttpClient {
   return {
@@ -43,22 +56,98 @@ export function createChatGptHttpClient(shared: ChatGptShared): HttpClient {
   };
 }
 
+/** 一次发送的结果：response 可继续交给委托解析；failure 为非 2xx 时的结构化错误 */
+interface Sent {
+  readonly response: AnyResponse;
+  readonly failure?: Failure;
+}
+
 async function sendAuthorized(request: HttpRequest, shared: ChatGptShared, mode: 'collect' | 'stream'): Promise<AnyResponse> {
   const url = apiEndpoint(request.url);
-  let response: AnyResponse;
-  for (let attempt = 0; ; attempt += 1) {
-    response = await dispatch(await prepareRequest(request, url, shared), url, shared, mode);
-    if (response.status !== 401 || attempt >= MAX_UNAUTHORIZED_RETRIES) {
-      break;
+  let sent: Sent;
+  let authRetries = 0;
+  let shapeRetries = 0;
+  for (;;) {
+    sent = await sendOnce(request, url, shared, mode);
+    const { response, failure } = sent;
+    if (response.status === 401 && isInvalidToken(response) && authRetries < MAX_UNAUTHORIZED_RETRIES) {
+      authRetries += 1;
+      await cancelBody(response.body);
+      shared.auth.invalidateAccessToken();
+      continue;
     }
-    await cancelBody(response.body);
-    shared.auth.invalidateAccessToken();
+    if (
+      response.status === 400 &&
+      url.pathname === RESPONSES_PATH &&
+      failure &&
+      isShapeRejection(failure) &&
+      shapeRetries < MAX_SHAPE_RETRIES
+    ) {
+      shapeRetries += 1;
+      await cancelBody(response.body);
+      shared.shape.current = shared.shape.current === 'siwc' ? 'native' : 'siwc';
+      continue;
+    }
+    break;
   }
-  // 流式分支的错误体已在 observeFailure 里 tee 记录；这里只处理已收集为字节的响应
-  if ((response.status < 200 || response.status >= 300) && response.body instanceof ArrayBuffer) {
-    await recordHttpFailure(response.status, response.body, shared);
+  // 换形态后仍被拒：恢复原形态，避免记住错误选择
+  if (shapeRetries > 0 && sent.response.status === 400) {
+    shared.shape.current = shared.shape.current === 'siwc' ? 'native' : 'siwc';
   }
-  return response;
+  if (sent.failure) {
+    await recordFailure(sent.failure, sent.response.status, shared);
+  }
+  return sent.response;
+}
+
+async function sendOnce(request: HttpRequest, url: URL, shared: ChatGptShared, mode: 'collect' | 'stream'): Promise<Sent> {
+  const response = await dispatch(await prepareRequest(request, url, shared), url, shared, mode);
+  if (response.status >= 200 && response.status < 300) {
+    return { response };
+  }
+  const peeked = await peekFailure(response);
+  return { response: peeked.response, failure: peeked.failure };
+}
+
+/** 非 2xx：取出错误体文本供判定与记录；流式分支 tee 一份，另一份留给委托解析并抛出 */
+async function peekFailure(response: AnyResponse): Promise<{ response: AnyResponse; failure: Failure }> {
+  if (response.body instanceof ReadableStream) {
+    const [forDelegate, forRecord] = response.body.tee();
+    const bytes = await readAll(forRecord).catch(() => new ArrayBuffer(0));
+    return { response: { ...response, body: forDelegate }, failure: describeFailure(response.status, decode(bytes)) };
+  }
+  const text = response.body instanceof ArrayBuffer ? decode(response.body) : '';
+  return { response, failure: describeFailure(response.status, text) };
+}
+
+/** 令牌失效的 401 才刷新重试（官方 chatgpt-plan 同款判定）；没有 WWW-Authenticate 时按失效处理 */
+function isInvalidToken(response: AnyResponse): boolean {
+  const challenge = headerOf(response.headers, 'www-authenticate');
+  if (challenge === undefined) {
+    return true;
+  }
+  return /\bbearer\b/i.test(challenge) && /\berror\s*=\s*"invalid_token"/i.test(challenge);
+}
+
+/** 错误是否指向请求体形态（角色 / 工具）而非其它参数问题 */
+function isShapeRejection(failure: Failure): boolean {
+  if (failure.param === 'input' || failure.param === 'tools' || failure.param === 'tool_choice') {
+    return true;
+  }
+  return /additional_tools|tool_choice|"tools"|developer|system/i.test(failure.message);
+}
+
+function headerOf(headers: ApiHeaders | undefined, name: string): string | undefined {
+  if (!headers) {
+    return undefined;
+  }
+  const target = name.toLowerCase();
+  for (const [key, value] of Object.entries(headers)) {
+    if (key.toLowerCase() === target) {
+      return value;
+    }
+  }
+  return undefined;
 }
 
 /** 只允许 OpenAI API origin 下的 /v1/* 路径，防止把令牌发往别处 */
@@ -91,24 +180,23 @@ async function prepareRequest(request: HttpRequest, url: URL, shared: ChatGptSha
   const headers = new Headers(request.headers);
   headers.delete(INTERNAL_HEADER);
   headers.set('Authorization', `Bearer ${token.accessToken}`);
+  headers.set('User-Agent', requestUserAgent());
   const isResponses = request.method?.toUpperCase() === 'POST' && url.pathname === RESPONSES_PATH;
   return {
     ...request,
     headers: Object.fromEntries(headers),
-    ...(isResponses ? { body: shapeResponsesBody(request.body) } : {}),
+    ...(isResponses ? { body: shapeResponsesBody(request.body, shared.shape.current) } : {}),
   };
 }
 
 async function dispatch(request: HttpRequest, url: URL, shared: ChatGptShared, mode: 'collect' | 'stream'): Promise<AnyResponse> {
   const response = await shared.http.stream(request);
-  const ok = response.status >= 200 && response.status < 300;
   if (mode === 'stream') {
-    if (!ok) {
-      return observeFailure(response, shared);
-    }
-    return url.pathname === RESPONSES_PATH && response.body ? { ...response, body: observeStream(response.body, shared) } : response;
+    return url.pathname === RESPONSES_PATH && response.body && response.status >= 200 && response.status < 300
+      ? { ...response, body: observeStream(response.body, shared) }
+      : response;
   }
-  if (ok && url.pathname === RESPONSES_PATH && isEventStream(response)) {
+  if (response.status === 200 && url.pathname === RESPONSES_PATH && isEventStream(response)) {
     return aggregateStream(response, shared);
   }
   return { ...response, body: await readAll(response.body) };
@@ -140,7 +228,7 @@ const UNSUPPORTED_FIELDS = [
 /** 仅客户端执行的 function/custom 工具可用；托管型工具（web_search 等）不被 SIWC 接受 */
 const SUPPORTED_TOOL_TYPES = new Set(['function', 'custom']);
 
-function shapeResponsesBody(body: string | ArrayBuffer | undefined): string | ArrayBuffer | undefined {
+function shapeResponsesBody(body: string | ArrayBuffer | undefined, shape: RequestShape): string | ArrayBuffer | undefined {
   if (body === undefined) {
     return undefined;
   }
@@ -160,6 +248,9 @@ function shapeResponsesBody(body: string | ArrayBuffer | undefined): string | Ar
   // SIWC 强制：不存储、始终流式
   shaped.store = false;
   shaped.stream = true;
+  if (shape === 'native') {
+    return JSON.stringify(shaped);
+  }
   const items = Array.isArray(shaped.input) ? shaped.input.map(toSiwcInputItem) : [{ role: 'user', content: shaped.input }];
   const tools = Array.isArray(shaped.tools) ? shaped.tools.filter((tool) => isRecord(tool) && SUPPORTED_TOOL_TYPES.has(String(tool.type))) : [];
   delete shaped.tools;
@@ -187,6 +278,8 @@ interface Terminal {
 interface Failure {
   readonly code: string;
   readonly message: string;
+  /** 出错参数（OpenAI 错误体的 error.param），用于区分请求体形态问题 */
+  readonly param?: string | null;
 }
 
 /** 非流式调用：读完事件流，以终态事件的 response 作为完整 JSON 返回（委托按非流式解析） */
@@ -244,19 +337,6 @@ function observeStream(body: ReadableStream<Uint8Array>, shared: ChatGptShared):
   );
 }
 
-/** 流式下的非 2xx：tee 出一支读取错误体供记录，另一支留给委托解析并抛出 */
-function observeFailure(response: HttpResponse<StreamBody>, shared: ChatGptShared): HttpResponse<StreamBody> {
-  if (response.body) {
-    const [forDelegate, forRecord] = response.body.tee();
-    void readAll(forRecord)
-      .then((text) => recordFailure(describeFailure(response.status, decode(text)), response.status, shared))
-      .catch(() => undefined);
-    return { ...response, body: forDelegate };
-  }
-  void recordFailure({ code: `http_${response.status}`, message: response.statusText ?? `HTTP ${response.status}` }, response.status, shared);
-  return response;
-}
-
 /** 事件帧 → 终态；failed/error 顺带写入 lastError（供 ai-usage 显示「已达套餐上限」等） */
 function terminalOf(frames: readonly SseFrame[], shared: ChatGptShared): Terminal | undefined {
   for (const frame of frames) {
@@ -277,10 +357,6 @@ function terminalOf(frames: readonly SseFrame[], shared: ChatGptShared): Termina
   return undefined;
 }
 
-async function recordHttpFailure(status: number, body: ArrayBuffer, shared: ChatGptShared): Promise<void> {
-  await recordFailure(describeFailure(status, decode(body)), status, shared);
-}
-
 async function recordFailure(failure: Failure, status: number, shared: ChatGptShared): Promise<void> {
   await shared.auth.recordError(new SiwcError(failure.code, failure.message, status));
 }
@@ -291,7 +367,11 @@ function describeFailure(status: number, text: string): Failure {
   if (isRecord(data)) {
     const error = isRecord(data.error) ? data.error : undefined;
     if (error && errorText(error.code)) {
-      return { code: errorText(error.code) as string, message: clip(errorText(error.message) ?? text) };
+      return {
+        code: errorText(error.code) as string,
+        message: clip(errorText(error.message) ?? text),
+        ...(typeof error.param === 'string' || error.param === null ? { param: error.param } : {}),
+      };
     }
     if (errorText(data.detail)) {
       return { code: `http_${status}`, message: clip(errorText(data.detail) as string) };

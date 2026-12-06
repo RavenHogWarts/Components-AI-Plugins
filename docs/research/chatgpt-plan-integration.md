@@ -216,13 +216,13 @@ ChatGPT 订阅授权 · v0.1.0
 | ID token | 只解码 claims 校验 iss/aud/exp/nonce/sub，**不验签**；端点写死，不做发现 | JWKS RS256 验签 + 发现文档校验 | 保留本实现（更严） |
 | 仅登录 / 套餐未启用 | 不支持：换码后 scope 不含 `chatgpt.tokens.use.direct` 直接报错 | 支持仅登录模式与「套餐使用未启用」状态 | 保留（Free 账号需要） |
 | 重新授权 | 带 `id_token_hint`，拒绝换账号、拒绝同 refresh_token | 带 `login_hint`，区分「重新授权 / 使用其他账号」 | 等价 |
-| 请求头 | 令牌与 API 请求都显式设置 `User-Agent`（注释：令牌端点要求应用的明确身份） | 未显式设置 | **建议补上** |
+| 请求头 | 令牌与 API 请求都显式设置 `User-Agent`（注释：令牌端点要求应用的明确身份） | 同样显式设置：发现/令牌/撤销/JWKS 与 SIWC API 请求带 `navigator.userAgent`（缺失时回退 `obsidian-components-chatgpt`） | 已对齐 |
 | 传输接入方式 | 自建包装 http 传给插件内的 AI SDK 工厂 | `httpClients.installClient` + 内部头（copilot 同款） | 等价 |
-| 401 重试 | 仅当 `WWW-Authenticate` 含 `error="invalid_token"` 才刷新重试 | 任意 401 都刷新重试一次 | 可收紧（可选） |
-| 请求体改写 | 只删不支持字段 + 强制 `store:false, stream:true`；**不改 system 角色、不改工具形态** | 另做 `system→developer`、`tools→additional_tools`（官方文档与社区实测的形式） | 待真机对照；官方做法暗示服务端可能也接受扁平 tools |
+| 401 重试 | 仅当 `WWW-Authenticate` 含 `error="invalid_token"` 才刷新重试 | 同款判定；响应未带 `WWW-Authenticate` 时仍按令牌失效重试（无法排除过期的情况），明确为其它错误（如 `insufficient_scope`）不再无谓刷新 | 已收紧 |
+| 请求体改写 | 只删不支持字段 + 强制 `store:false, stream:true`；**不改 system 角色、不改工具形态** | 自适应：先发 `siwc` 形态（`system→developer`、`tools→additional_tools`），HTTP 400 且 `error.param` 指向 `input`/`tools`/`tool_choice`（或消息提到这些字段）时换 `native` 形态（官方做法）重试一次，成功则记住；换后仍被拒则恢复原形态 | 已实现；真机确认后可固定为其中一种 |
 | `generate()` | 由 `stream()` 聚合 | HTTP 层聚合 SSE 为完整 response JSON | 等价 |
-| 模型目录 | 只映射 `slug/display_name`，**失败时静默返回 `[]`**（未登录也能先添加服务商） | 映射 name + reasoning 档位；失败抛错 | **建议失败回退 `[]`** |
-| 用量数据 | 桌面：`codex app-server` `account/read` + `account/rateLimits/read`，含 **`rateLimitResetCredits`（Bank 额度）**；手机：`chatgpt.com/backend-api/wham/usage` + `wham/rate-limit-reset-credits`（Bearer Codex 令牌 + `ChatGPT-Account-ID`） | ai-usage 读同一 RPC，但忽略 Bank 额度与登录态检查 | **建议 ai-usage 补 Bank 额度与 `account/read` 登录态** |
+| 模型目录 | 只映射 `slug/display_name`，**失败时静默返回 `[]`**（未登录也能先添加服务商） | 工厂 `listModelInfos` 失败回退 `[]`、`getModelInfo` 回退仅含 ID（未登录/未启用套餐也能先添加服务商）；目录本身仍映射 name + reasoning 档位，设置页「模型」行直接读目录、照常显示失败原因 | 已对齐 |
+| 用量数据 | 桌面：`codex app-server` `account/read` + `account/rateLimits/read`，含 **`rateLimitResetCredits`（Bank 额度）**；手机：`chatgpt.com/backend-api/wham/usage` + `wham/rate-limit-reset-credits`（Bearer Codex 令牌 + `ChatGPT-Account-ID`） | ai-usage 读同一 RPC：先 `account/read`，非 ChatGPT 登录报「请先运行 codex login」；窗口 + Bank 额度（可用个数与各项到期时间）；时间戳按秒 ×1000（原实现直接当毫秒用，且多解了一层 `result` 导致窗口恒为空，已修）；Windows 下 `.cmd/.bat` 经 cmd.exe 启动（Node ≥ 20.12 直接 spawn 抛 `EINVAL`） | 已对齐 |
 | 手机配对 | 配对码 `xdb1.urn:uuid:<installationId>.<uuid>.<key>`（AES-GCM-256），桌面用临时 `CODEX_HOME` 跑 `codex account/login/start` 取得 Codex 凭据，与 SIWC 凭据一起加密写入 `data.json.phoneHandoff`，手机解密导入 | 未实现（§4.3 二期） | 二期按此协议实现 |
 | 状态项 | 自带 `chatgpt-codex-usage` footer | ai-usage footer | 等价 |
 | 并存 | 模板同名「ChatGPT」、同用 1455 端口 | 同 | 同时安装时模板列表会出现两个 ChatGPT，仅同时登录时才会抢端口 |

@@ -61,7 +61,7 @@ export default class ChatgptPlugin extends Plugin<typeof INJECT> {
     if (!httpClients || !compatible) {
       throw new Error('HTTP client selection or the OpenAI-compatible model provider is unavailable');
     }
-    const shared: ChatGptShared = { auth, http: app.httpClient, signal, catalog: { fetchedAt: 0 } };
+    const shared: ChatGptShared = { auth, http: app.httpClient, signal, catalog: { fetchedAt: 0 }, shape: { current: 'siwc' } };
 
     this.resources.push(httpClients.installClient(createChatGptHttpClient(shared), chatgptMatches, signal));
     app.modelProviderManager.registerProviderFactory(createChatGptFactory(shared, compatible));

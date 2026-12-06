@@ -22,8 +22,13 @@ class ChatGptProviderClient implements ModelProviderClient {
     this.delegate = compatible.create(delegatedConfig(config));
   }
 
+  /**
+   * 模型目录；不可达（未登录、套餐未启用、网络）时回退空列表而不是抛错，
+   * 让用户能先在模型服务商里添加 ChatGPT，登录后再从列表选模型（官方 chatgpt-plan 同样回退）。
+   * 设置页的「模型」行走 listChatGptModels，仍会显示具体原因。
+   */
   listModelInfos(signal?: AbortSignal): Promise<readonly ModelInfo[]> {
-    return listChatGptModels(this.shared, signal);
+    return listChatGptModels(this.shared, signal).catch(() => []);
   }
 
   /** 目录不可达时退回仅含 ID 的信息，不阻断创建客户端 */

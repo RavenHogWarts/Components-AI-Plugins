@@ -11,6 +11,19 @@ export const RESOURCE = 'https://api.openai.com/v1';
 /** OpenAI API origin（不含 /v1）：/v1/models 等路径需自行拼接 */
 export const API_ORIGIN = 'https://api.openai.com';
 export const API_BASE = RESOURCE;
+
+/**
+ * 发往 OpenAI 的请求统一带应用的 User-Agent：令牌端点要求应用表明身份，
+ * 运行时缺失 UA 时可能被拒（官方 chatgpt-plan 插件同样显式设置）。
+ */
+export function requestUserAgent(): string {
+  return globalThis.navigator?.userAgent || 'obsidian-components-chatgpt';
+}
+
+/** 常见请求头组合 */
+const ACCEPT_JSON = { Accept: 'application/json', 'User-Agent': requestUserAgent() };
+const FORM_HEADERS = { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': requestUserAgent() };
+const REVOKE_HEADERS = { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': requestUserAgent() };
 /** 首次动态注册入口；签发的 oaiapp_… 才能用于换码，绝不能保存这个值 */
 export const DYNAMIC_AGENT_CLIENT = 'dynamic_agent_client';
 /** 官方示例端口；被占用时回退到任意空闲端口（规则只要求 scheme/host/path 不变） */
@@ -73,7 +86,7 @@ export function isAccessTokenFresh(expiresAt: number, now = Date.now()): boolean
  */
 export async function discoverEndpoints(http: HttpClient, signal?: AbortSignal): Promise<OidcEndpoints> {
   try {
-    const response = await http.request({ url: DISCOVERY_URL, method: 'GET', headers: { Accept: 'application/json' }, signal });
+    const response = await http.request({ url: DISCOVERY_URL, method: 'GET', headers: ACCEPT_JSON, signal });
     if (response.status !== 200) {
       return FALLBACK_ENDPOINTS;
     }
@@ -303,7 +316,7 @@ async function requestToken(
   const response = await http.request({
     url: endpoint,
     method: 'POST',
-    headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
+    headers: FORM_HEADERS,
     body: new URLSearchParams(form).toString(),
     signal,
   });
@@ -346,7 +359,7 @@ export async function revokeSession(
   const response = await http.request({
     url: endpoint,
     method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    headers: REVOKE_HEADERS,
     body: new URLSearchParams({ token: input.refreshToken, token_type_hint: 'refresh_token', client_id: input.clientId }).toString(),
     signal,
   });
@@ -421,7 +434,7 @@ export async function verifyIdToken(http: HttpClient, endpoints: OidcEndpoints, 
 }
 
 async function findJwk(http: HttpClient, jwksUri: string, kid: string, signal?: AbortSignal): Promise<JsonWebKey> {
-  const response = await http.request({ url: jwksUri, method: 'GET', headers: { Accept: 'application/json' }, signal });
+  const response = await http.request({ url: jwksUri, method: 'GET', headers: ACCEPT_JSON, signal });
   if (response.status !== 200) {
     throw new SiwcError('jwks_unavailable', `The signing keys could not be loaded (${response.status}).`, response.status);
   }
