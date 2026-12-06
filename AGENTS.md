@@ -78,7 +78,7 @@ GitHub Actions 的 `release.yml` 工作流（触发条件 `push: tags: ['*-v*']`
 
 **多语言**：顶层文本为中文（与 README、Release 说明一致）；`translations` 按 BCP 47 标签给出各语言的 `name`/`description`，应用查找顺序为精确 locale → 中文别名（zh-HK → zh-TW）→ 基础语言 → `en` → 顶层。加了 `en` 就必须同时写 `zh-CN`，否则简中用户会先命中 `en` 看到英文。`pnpm new` 生成后记得补 `translations`。
 
-**更新声明**：`extensions["io.github.ravenhogwarts.plugins"].update`（`type`: `github-releases` | `manifest`，`url`，可选 `prerelease`），统一指向本仓库地址。`ravenhogwarts-plugin-updater`（RavenHogWarts 插件更新器，非官方）据此在 AI 设置的插件列表里提供「检查/更新」按钮：`github-releases` → 从 Releases 资产 `<id>-v<version>.zip` 取最高稳定版；`manifest` → 自托管 JSON `{ id, version, url, notes? }`。更新只覆盖包内文件（不动 `data.json`），**不改写任何插件的清单**，完成后自动重载；包内清单的 `id` 必须与目标插件一致。旧约定 `extensions["xdb-ai"].updateUrl` 只读兼容（`xdb-ai` 是官方平台命名空间，不要再往里写字段），设置页会提示迁移。未声明来源的外部插件走「默认更新源」兜底（更新器设置，缺省为本仓库地址）：该仓库 Releases 里有 `<id>-v*.zip` 资产才纳入管理。应用本身没有该扩展点，按钮是 DOM 注入（按行标题匹配「顶层 name ∪ 各翻译 name」、MutationObserver 跟随重渲染）。
+**更新声明**：`extensions["io.github.ravenhogwarts.plugins"].update`（`type`: `github-releases` | `manifest`，`url`，可选 `prerelease`），统一指向本仓库地址。`ravenhogwarts-plugin-updater`（RavenHogWarts 插件更新器，非官方）据此在 AI 设置的插件列表里提供「检查/更新」按钮：`github-releases` → 从 Releases 资产 `<id>-v<version>.zip` 取最高稳定版；`manifest` → 自托管 JSON `{ id, version, url, notes? }`。更新只覆盖包内文件（不动 `data.json`），**不改写任何插件的清单**，完成后自动重载；包内清单的 `id` 必须与目标插件一致。旧约定 `extensions["xdb-ai"].updateUrl` 只读兼容（`xdb-ai` 是官方平台命名空间，不要再往里写字段），设置页会提示迁移。未声明来源的外部插件走「默认更新源」兜底（更新器设置，缺省为本仓库地址）：该仓库 Releases 里有 `<id>-v*.zip` 资产才纳入管理。应用本身没有该扩展点，按钮是 DOM 注入（列表工具栏的「检查更新」触发全量检查；仅在有新版本时在对应行显示更新按钮，按行标题匹配「顶层 name ∪ 各翻译 name」；MutationObserver 跟随重渲染）。
 
 ### 入口骨架（src/main.ts）
 

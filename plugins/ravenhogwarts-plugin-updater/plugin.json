@@ -1,8 +1,8 @@
 {
   "id": "ravenhogwarts-plugin-updater",
   "name": "插件更新器（RavenHogWarts）",
-  "description": "RavenHogWarts 插件更新器（非官方）：在 AI 设置的插件列表中为声明了更新来源（extensions['io.github.ravenhogwarts.plugins'].update）的插件提供检查/更新按钮，从 GitHub Releases 或版本清单获取新版本，下载覆盖后自动重载。",
-  "version": "0.2.0",
+  "description": "RavenHogWarts 插件更新器（非官方）：在 AI 设置的插件列表工具栏提供「检查更新」按钮，为声明了更新来源（extensions['io.github.ravenhogwarts.plugins'].update）的插件检查新版本，有更新时在对应行显示更新按钮；从 GitHub Releases 或版本清单获取，下载覆盖后自动重载。",
+  "version": "0.3.0",
   "authors": [
     {
       "name": "RavenHogWarts",
@@ -23,15 +23,15 @@
   "translations": {
     "zh-CN": {
       "name": "插件更新器（RavenHogWarts）",
-      "description": "RavenHogWarts 插件更新器（非官方）：在 AI 设置的插件列表中为声明了更新来源（extensions['io.github.ravenhogwarts.plugins'].update）的插件提供检查/更新按钮，从 GitHub Releases 或版本清单获取新版本，下载覆盖后自动重载。"
+      "description": "RavenHogWarts 插件更新器（非官方）：在 AI 设置的插件列表工具栏提供「检查更新」按钮，为声明了更新来源（extensions['io.github.ravenhogwarts.plugins'].update）的插件检查新版本，有更新时在对应行显示更新按钮；从 GitHub Releases 或版本清单获取，下载覆盖后自动重载。"
     },
     "zh-TW": {
       "name": "外掛更新器（RavenHogWarts）",
-      "description": "RavenHogWarts 外掛更新器（非官方）：在 AI 設定的外掛列表中，為宣告了更新來源（extensions['io.github.ravenhogwarts.plugins'].update）的外掛提供檢查/更新按鈕，從 GitHub Releases 或版本清單取得新版本，下載覆蓋後自動重新載入。"
+      "description": "RavenHogWarts 外掛更新器（非官方）：在 AI 設定的外掛列表工具列提供「檢查更新」按鈕，為宣告了更新來源（extensions['io.github.ravenhogwarts.plugins'].update）的外掛檢查新版本，有更新時在對應行顯示更新按鈕；從 GitHub Releases 或版本清單取得，下載覆蓋後自動重新載入。"
     },
     "en": {
       "name": "Plugin Updater (RavenHogWarts)",
-      "description": "Unofficial RavenHogWarts plugin updater: adds check/update buttons to the AI Settings plugin list for plugins that declare an update source (extensions['io.github.ravenhogwarts.plugins'].update), fetches new versions from GitHub Releases or a version manifest, installs them over the existing files and reloads."
+      "description": "Unofficial RavenHogWarts plugin updater: adds a Check for updates button to the AI Settings plugin list toolbar for plugins that declare an update source (extensions['io.github.ravenhogwarts.plugins'].update), shows an update button on rows with a new version, fetches it from GitHub Releases or a version manifest, installs it over the existing files and reloads."
     }
   },
   "extensions": {

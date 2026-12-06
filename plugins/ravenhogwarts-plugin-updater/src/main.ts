@@ -69,6 +69,7 @@ export default class PluginUpdaterPlugin extends Plugin<typeof INJECT> {
       tracked: () => this.tracked(),
       store: this.store,
       onClick: (id) => void this.activate(id),
+      onCheckAll: () => void this.checkAll(),
     });
     this.buttons.start();
 

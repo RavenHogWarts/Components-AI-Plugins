@@ -1,10 +1,11 @@
 import type { PluginInfo } from '@obsidian-components/ai-api';
 import { BRAND, descriptionCandidatesOf, displayNameOf, idOf, nameCandidatesOf } from './manifest';
 import { ICONS } from './icons';
-import type { Entry, UpdateStore } from './store';
+import type { Entry, Snapshot, UpdateStore } from './store';
 
 const BUTTON_ATTR = 'data-xdb-update-button';
 const CHIP_ATTR = 'data-xdb-update-chip';
+const TOOLBAR_ATTR = 'data-xdb-update-check-all';
 const SPIN_CLASS = 'xdb--PUSpin';
 
 interface ButtonSpec {
@@ -13,8 +14,14 @@ interface ButtonSpec {
   readonly busy: boolean;
 }
 
-const SPECS: Record<Entry['state'] | 'idle', ButtonSpec> = {
-  idle: { icon: ICONS.refresh, color: 'default', busy: false },
+/** 行内按钮只在「有更新」的两个阶段（available / updating）出现；其余状态不占位，统一走工具栏的检查按钮 */
+const svgFrom = (markup: string): SVGElement => {
+  const template = document.createElement('template');
+  template.innerHTML = markup;
+  return template.content.firstElementChild as SVGElement;
+};
+
+const SPECS: Record<Entry['state'], ButtonSpec> = {
   checking: { icon: ICONS.loader, color: 'default', busy: true },
   'up-to-date': { icon: ICONS.check, color: 'default', busy: false },
   available: { icon: ICONS.upgrade, color: 'accent', busy: false },
@@ -22,27 +29,17 @@ const SPECS: Record<Entry['state'] | 'idle', ButtonSpec> = {
   error: { icon: ICONS.alert, color: 'danger', busy: false },
 };
 
-function labelFor(display: string, current: string, entry: Entry | undefined): string {
-  switch (entry?.state) {
-    case 'checking':
-      return `${display}：正在检查更新`;
-    case 'up-to-date':
-      return `${display}：已是最新版本（v${entry.latest}）`;
-    case 'available':
-      return `${display}：更新到 v${entry.latest}（当前 v${current}）`;
-    case 'updating':
-      return `${display}：正在更新到 v${entry.latest}…`;
-    case 'error':
-      return `${display}：${entry.message}`;
-    default:
-      return `${display}：检查更新`;
-  }
+function labelFor(display: string, current: string, entry: Entry & { state: 'available' | 'updating' }): string {
+  return entry.state === 'available'
+    ? `${display}：更新到 v${entry.latest}（当前 v${current}） · ${BRAND}`
+    : `${display}：正在更新到 v${entry.latest}… · ${BRAND}`;
 }
 
 /**
- * 向 AI 设置的插件列表行（.xdb--PluginListActions）注入「检查/更新」按钮。
- * 应用未提供该处的扩展点，只能改 DOM：按行标题匹配到插件，MutationObserver 跟随列表重渲染，
- * 并在状态变化时刷新按钮外观。禁用插件时移除全部注入节点。
+ * 向 AI 设置的插件列表注入两处 DOM（应用未提供扩展点，只能改 DOM，MutationObserver 跟随列表重渲染）：
+ * - 工具栏（.xdb--PluginListToolbar）追加「检查更新」按钮，触发一次全量检查；
+ * - 有新版本的受管插件行（.xdb--PluginListActions）显示更新按钮与新版本角标，没有更新时不占位。
+ * 状态变化不会改动列表 DOM，由 store 订阅驱动重绘；禁用插件时移除全部注入节点。
  */
 export class ListButtons {
   private readonly observer: MutationObserver;
@@ -53,6 +50,7 @@ export class ListButtons {
       readonly tracked: () => readonly PluginInfo[];
       readonly store: UpdateStore;
       readonly onClick: (id: string) => void;
+      readonly onCheckAll: () => void;
     },
   ) {
     this.observer = new MutationObserver((records) => {
@@ -62,7 +60,6 @@ export class ListButtons {
 
   start(): void {
     this.observer.observe(document.body, { childList: true, subtree: true });
-    // 状态变化（检查结果、更新进度）不会改动列表 DOM，必须由 store 驱动重绘
     this.unsubscribe = this.deps.store.subscribe(() => this.scan());
     this.scan();
   }
@@ -72,50 +69,48 @@ export class ListButtons {
     this.unsubscribe?.();
     this.unsubscribe = undefined;
     document
-      .querySelectorAll<HTMLElement>(`[${BUTTON_ATTR}], [${CHIP_ATTR}]`)
+      .querySelectorAll<HTMLElement>(`[${BUTTON_ATTR}], [${CHIP_ATTR}], [${TOOLBAR_ATTR}]`)
       .forEach((element) => element.remove());
   }
 
   scan(): void {
+    const snapshot = this.deps.store.getSnapshot();
+    this.renderToolbars(snapshot);
     const tracked = this.deps.tracked();
     const actions = document.querySelectorAll<HTMLElement>('.xdb--PluginListActions');
     for (const container of actions) {
       const row = container.closest<HTMLElement>('.xdb--SettingRow');
       const info = row ? this.matchRow(row, tracked) : undefined;
+      const entry = info ? this.deps.store.get(idOf(info)) : undefined;
       const button = container.querySelector<HTMLButtonElement>(`[${BUTTON_ATTR}]`);
       const chip = container.querySelector<HTMLElement>(`[${CHIP_ATTR}]`);
-      if (!info) {
+      if (!info || !entry || (entry.state !== 'available' && entry.state !== 'updating')) {
         button?.remove();
         chip?.remove();
         continue;
       }
-      const id = idOf(info);
-      const entry = this.deps.store.get(id);
-      if (!button) container.prepend(this.createButton(id));
-      this.render(container, info, entry);
+      if (!button) container.prepend(this.createRowButton(idOf(info)));
+      this.renderRow(container, info, entry);
     }
   }
 
-  private render(container: HTMLElement, info: PluginInfo, entry: Entry | undefined): void {
+  private renderRow(
+    container: HTMLElement,
+    info: PluginInfo,
+    entry: Extract<Entry, { state: 'available' | 'updating' }>,
+  ): void {
     const button = container.querySelector<HTMLButtonElement>(`[${BUTTON_ATTR}]`);
     if (!button) return;
-    const state = entry?.state ?? 'idle';
-    const spec = SPECS[state];
-    const label = `${labelFor(displayNameOf(info), info.manifest.version ?? '0.0.0', entry)} · ${BRAND}`;
+    const spec = SPECS[entry.state];
     button.innerHTML = spec.icon;
     button.disabled = spec.busy;
-    button.title = label;
-    button.setAttribute('aria-label', label);
+    // 只提供无障碍名称：悬停提示与官方图标按钮不一致，且按钮本身带强调色，无需再解释
+    button.setAttribute('aria-label', labelFor(displayNameOf(info), info.manifest.version ?? '0.0.0', entry));
     button.setAttribute('data-color', spec.color);
-    button.setAttribute('data-state', state);
+    button.setAttribute('data-state', entry.state);
     button.classList.toggle(SPIN_CLASS, spec.busy);
 
     let chip = container.querySelector<HTMLElement>(`[${CHIP_ATTR}]`);
-    const version = entry?.state === 'available' || entry?.state === 'updating' ? entry.latest : undefined;
-    if (!version) {
-      chip?.remove();
-      return;
-    }
     if (!chip) {
       chip = container.ownerDocument.createElement('span');
       chip.className = 'xdb--Chip xdb--PUChip';
@@ -124,10 +119,10 @@ export class ListButtons {
       chip.setAttribute('data-color', 'accent');
       container.prepend(chip);
     }
-    chip.textContent = `v${version}`;
+    chip.textContent = `v${entry.latest}`;
   }
 
-  private createButton(id: string): HTMLButtonElement {
+  private createRowButton(id: string): HTMLButtonElement {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'xdb--Button xdb--IconButton xdb--PUButton';
@@ -136,13 +131,70 @@ export class ListButtons {
     button.setAttribute('data-size', 'xs');
     button.setAttribute('data-slot', 'icon-button');
     button.setAttribute('data-variant', 'ghost');
-    // 列表里只有图标，署名放进提示，与其他按钮区分开
-    button.title = `${BRAND}（非官方）`;
     button.addEventListener('click', (event) => {
       // 列表行自身可能绑定点击（展开设置），阻止冒泡，且每次按 id 重新解析以免闭包持有过期清单
       event.preventDefault();
       event.stopPropagation();
       this.deps.onClick(id);
+    });
+    return button;
+  }
+
+  /** 工具栏按钮沿用官方「安装/刷新」的外观（outline、md、图标 + 文字），有更新时转为强调色并带数量 */
+  private renderToolbars(snapshot: Snapshot): void {
+    const available = [...snapshot.entries.values()].filter((entry) => entry.state === 'available').length;
+    const busy = snapshot.busy;
+    for (const toolbar of document.querySelectorAll<HTMLElement>('.xdb--PluginListToolbar')) {
+      const group = toolbar.querySelector<HTMLElement>('.xdb--ButtonGroup');
+      if (!group) continue;
+      let button = group.querySelector<HTMLButtonElement>(`[${TOOLBAR_ATTR}]`);
+      if (!button) {
+        button = this.createToolbarButton();
+        group.append(button);
+      }
+      button.disabled = busy;
+      const wasBusy = button.getAttribute('data-busy') === 'true';
+      let svg = button.querySelector<SVGElement>('svg');
+      // 仅在图标确实要变时才替换节点，避免每次重绘都改动 DOM 再触发观察者
+      if (!svg || wasBusy !== busy) {
+        const next = svgFrom(busy ? ICONS.loader : ICONS.cloudDownload);
+        svg?.replaceWith(next);
+        svg = next;
+        button.prepend(next);
+      }
+      svg.classList.toggle(SPIN_CLASS, busy);
+      button.setAttribute('data-color', available > 0 ? 'accent' : 'default');
+      button.setAttribute('data-busy', String(busy));
+      button.setAttribute('data-available', String(available));
+      const text = busy ? '检查中…' : available > 0 ? `检查更新（${available}）` : '检查更新';
+      const label = busy
+        ? '正在检查全部插件的更新'
+        : available > 0
+          ? `检查更新：${available} 个插件有新版本`
+          : '检查全部插件的更新';
+      // 只提供无障碍名称，不设 title
+      button.setAttribute('aria-label', `${label} · ${BRAND}`);
+      const textNode = [...button.childNodes].find((node) => node.nodeType === Node.TEXT_NODE);
+      if (textNode) textNode.textContent = text;
+      else button.append(text);
+    }
+  }
+
+  private createToolbarButton(): HTMLButtonElement {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'xdb--Button xdb--PUCheckAll';
+    button.setAttribute(TOOLBAR_ATTR, '');
+    button.setAttribute('data-color', 'default');
+    button.setAttribute('data-shape', 'default');
+    button.setAttribute('data-size', 'md');
+    button.setAttribute('data-slot', 'button');
+    button.setAttribute('data-variant', 'outline');
+    button.append(document.createTextNode('检查更新'));
+    button.addEventListener('click', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      this.deps.onCheckAll();
     });
     return button;
   }
@@ -166,12 +218,26 @@ export class ListButtons {
     const matched = candidates.filter((info) => descriptionCandidatesOf(info).has(description));
     return matched.length > 0 ? matched[0] : undefined;
   }
+
   private isRelevant(records: MutationRecord[]): boolean {
     return records.some((record) => {
       for (const node of record.addedNodes) {
         if (!(node instanceof Element)) continue;
-        if (node.hasAttribute(BUTTON_ATTR) || node.hasAttribute(CHIP_ATTR)) continue;
-        if (node.matches('.xdb--PluginListActions') || node.querySelector('.xdb--PluginListActions')) return true;
+        if (
+          node.hasAttribute(BUTTON_ATTR) ||
+          node.hasAttribute(CHIP_ATTR) ||
+          node.hasAttribute(TOOLBAR_ATTR) ||
+          node.querySelector(`[${TOOLBAR_ATTR}]`) != null
+        ) {
+          continue;
+        }
+        if (
+          node.matches('.xdb--PluginListActions') ||
+          node.matches('.xdb--PluginListToolbar') ||
+          node.querySelector('.xdb--PluginListActions, .xdb--PluginListToolbar')
+        ) {
+          return true;
+        }
       }
       return false;
     });
