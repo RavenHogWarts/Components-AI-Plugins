@@ -1,17 +1,14 @@
 # 类型契约索引
 
-> 由 `scripts/snapshot-api.mjs` 生成（2026-12-04 抓取），请勿手改。按文档 ID 在 `vendor/ai-api/index.d.ts` 里 grep 符号名即可看到完整声明与注释。
+> 由 `scripts/snapshot-api.mjs` 生成（2026-12-06 抓取），请勿手改。按文档 ID 在 `vendor/ai-api/index.d.ts` 里 grep 符号名即可看到完整声明与注释。
 
-## @atra/skill（6）
+## @atra/skill（3）
 
 | 符号 | 说明 | 文档 ID |
 | --- | --- | --- |
-| Skill | A discovered Skill and the file containing its instructions | `@atra/skill#Skill` |
-| SkillAddedEvent | A Skill appeared in the loaded catalog | `@atra/skill#SkillAddedEvent` |
-| SkillEvent |  | `@atra/skill#SkillEvent` |
-| SkillManager | Discover reusable Skill instructions, inspect the loaded catalog, and edit definitions through the configured source. Reload keeps the last successful catalog on failure. Creation and removal require source support; source notifications refresh the catalog, so reads may briefly retain the previous definitions. The application owns initial loading and disposal; callers release their own subscriptions | `@atra/skill#SkillManager` |
-| SkillRemovedEvent | The path left the loaded catalog | `@atra/skill#SkillRemovedEvent` |
-| SkillUpdatedEvent | A Skill changed at this path. Read current for the loaded definition | `@atra/skill#SkillUpdatedEvent` |
+| Skill | A discovered Skill. Its instruction file path identifies the entry across sources | `@atra/skill#Skill` |
+| SkillManager | Register Skill sources and observe source changes. Discover Skills by source, name or path and delete selected Skill directories | `@atra/skill#SkillManager` |
+| SkillSource | A registered discovery directory identified by its absolute path | `@atra/skill#SkillSource` |
 
 ## @atra/mcp（12）
 
@@ -223,10 +220,11 @@
 | ServiceWrapper | One registered service: its declared dependencies, its lifecycle and the instance it created. The context is its only writer. Everyone else reads its metadata, `status` and `error` | `@obsidian-components/summer#ServiceWrapper` |
 | Services |  | `@obsidian-components/summer#Services` |
 
-## @obsidian-components/ai-ui（对话视图 UI）（14）
+## @obsidian-components/ai-ui（对话视图 UI）（15）
 
 | 符号 | 说明 | 文档 ID |
 | --- | --- | --- |
+| CollapsibleNodeViewDefinition | A title and optional body inside the transcript's standard disclosure | `@obsidian-components/ai-ui#CollapsibleNodeViewDefinition` |
 | CompactionPayload |  | `@obsidian-components/ai-ui#CompactionPayload` |
 | MessagePart | Native user content projected for display without runtime or host dependencies | `@obsidian-components/ai-ui#MessagePart` |
 | MessagePartContext |  | `@obsidian-components/ai-ui#MessagePartContext` |
@@ -242,13 +240,14 @@
 | TurnNoticePayload | A terminal Turn's recovery notice, owned by that Turn in the transcript tree | `@obsidian-components/ai-ui#TurnNoticePayload` |
 | TurnPayload |  | `@obsidian-components/ai-ui#TurnPayload` |
 
-## @obsidian-components/ai-internal-plugins（内置功能插件）（96）
+## @obsidian-components/ai-internal-plugins（内置功能插件）（92）
 
 | 符号 | 说明 | 文档 ID |
 | --- | --- | --- |
 | AskUserEvent | Saved askUser requests and accepted answers | `@obsidian-components/ai-internal-plugins#AskUserEvent` |
 | AskUserPlugin | Provides the ask_user Agent Tool to ask the user questions and wait for answers | `@obsidian-components/ai-internal-plugins#AskUserPlugin` |
 | BashToolSettingsData | Provides the bash Agent Tool to run shell commands on desktop. Configure the shell and command timeouts | `@obsidian-components/ai-internal-plugins#BashToolSettingsData` |
+| CollapsibleNodeViewDefinition | Standard node layout with a text or interactive title and optional custom content | `@obsidian-components/ai-internal-plugins#CollapsibleNodeViewDefinition` |
 | CompactionCompletedEvent | The Context up to and including throughMessageId is represented by summary. The input of this event's Turn is the request, not history: it is never summarized and stays after the summary | `@obsidian-components/ai-internal-plugins#CompactionCompletedEvent` |
 | CompactionEvent | Saved manual and automatic summary attempts in Session history | `@obsidian-components/ai-internal-plugins#CompactionEvent` |
 | CompactionFailedEvent | This summary attempt failed. The Turn may still continue | `@obsidian-components/ai-internal-plugins#CompactionFailedEvent` |
@@ -274,11 +273,6 @@
 | ConversationViewService | Open Sessions and register ordered blocks in the Conversation panel | `@obsidian-components/ai-internal-plugins#ConversationViewService` |
 | EditorContextSettings | Adds the active Obsidian note or selected text to message drafts. Configure the default or toggle a draft with /Context | `@obsidian-components/ai-internal-plugins#EditorContextSettings` |
 | EditorExtension | Build a CodeMirror extension for the current editing area | `@obsidian-components/ai-internal-plugins#EditorExtension` |
-| FileAddedEvent | A file tool created a file or moved one to this absolute path | `@obsidian-components/ai-internal-plugins#FileAddedEvent` |
-| FileEvent | Saved file tool mutations. A move records both paths. File system watchers are separate | `@obsidian-components/ai-internal-plugins#FileEvent` |
-| FileRemovedEvent | A file tool removed a file or moved it away from this path | `@obsidian-components/ai-internal-plugins#FileRemovedEvent` |
-| FileUpdatedEvent | A file tool changed this file | `@obsidian-components/ai-internal-plugins#FileUpdatedEvent` |
-| FileWriteToolsPlugin | Provides Agent Tools to write, edit, move, and delete workspace files. Use files for programmatic changes | `@obsidian-components/ai-internal-plugins#FileWriteToolsPlugin` |
 | Job | A saved instruction delivered to a Session at each scheduled occurrence | `@obsidian-components/ai-internal-plugins#Job` |
 | JobAddedEvent | A new Job was saved | `@obsidian-components/ai-internal-plugins#JobAddedEvent` |
 | JobEvent | Future Jobs notifications. Read the current records from jobManager. Session history stores the underlying Turn facts | `@obsidian-components/ai-internal-plugins#JobEvent` |
@@ -293,7 +287,7 @@
 | JobExecutionStartedEvent | The Session accepted the user message for this execution | `@obsidian-components/ai-internal-plugins#JobExecutionStartedEvent` |
 | JobExecutionStatus |  | `@obsidian-components/ai-internal-plugins#JobExecutionStatus` |
 | JobExecutionUnavailableEvent | The associated Session was removed | `@obsidian-components/ai-internal-plugins#JobExecutionUnavailableEvent` |
-| JobManager | Schedule one-time or recurring instructions for Agent Sessions | `@obsidian-components/ai-internal-plugins#JobManager` |
+| JobManager | Manage scheduled Jobs and query their executions | `@obsidian-components/ai-internal-plugins#JobManager` |
 | JobRemovedEvent | A Job was removed. Already admitted executions can continue | `@obsidian-components/ai-internal-plugins#JobRemovedEvent` |
 | JobUpdatedEvent | An existing Job was saved | `@obsidian-components/ai-internal-plugins#JobUpdatedEvent` |
 | JobsResetEvent | The Jobs store was reset. Reload the collection | `@obsidian-components/ai-internal-plugins#JobsResetEvent` |
@@ -308,7 +302,7 @@
 | QuestionAnswerData | Distinct answers for one question. Single-choice questions accept exactly one answer | `@obsidian-components/ai-internal-plugins#QuestionAnswerData` |
 | QuestionRequestData | One ask_user question. An empty options list allows free text only | `@obsidian-components/ai-internal-plugins#QuestionRequestData` |
 | SessionCompactionPlugin | Summarizes earlier messages in long conversations. Configure when to summarize, which model to use, and what the summary should cover | `@obsidian-components/ai-internal-plugins#SessionCompactionPlugin` |
-| SessionCompactionSettings | Configure automatic summaries for long conversations. Save this JSON using pluginManager with the manifest name `session-compaction`, then reload the enabled plugin to apply it. Read and preserve existing settings before replacing the JSON | `@obsidian-components/ai-internal-plugins#SessionCompactionSettings` |
+| SessionCompactionSettings | Configure automatic summaries for long conversations. Save this JSON using pluginManager with the manifest ID `session-compaction`, then reload the enabled plugin to apply it. Read and preserve existing settings before replacing the JSON | `@obsidian-components/ai-internal-plugins#SessionCompactionSettings` |
 | SessionListViewService | Open the Session List panel or mount the list in a DOM container. Extend it with ordered items such as banners, buttons, and links | `@obsidian-components/ai-internal-plugins#SessionListViewService` |
 | SessionState | Read-only observation owned by a mounted Conversation | `@obsidian-components/ai-internal-plugins#SessionState` |
 | SessionToolApprovalService | Manage tool permission modes and handlers. Request, list, and resolve tool approvals in a Session | `@obsidian-components/ai-internal-plugins#SessionToolApprovalService` |
@@ -404,7 +398,7 @@
 | XdbRowApi | Read row capabilities and change source data. A row ID can change after a write | `@obsidian-components/xdb-api#XdbRowApi` |
 | XdbViewApi | Read view data and edit view definitions and the root layout. Definition changes use buffered saving | `@obsidian-components/xdb-api#XdbViewApi` |
 
-## @obsidian-components/ai-api（插件直接引用的契约）（110）
+## @obsidian-components/ai-api（插件直接引用的契约）（113）
 
 | 符号 | 说明 | 文档 ID |
 | --- | --- | --- |
@@ -417,6 +411,7 @@
 | AppDataManager | Read and persist application-wide settings such as the default Agent, default model selection, and tool permission mode | `@obsidian-components/ai-api#AppDataManager` |
 | AppDataUpdatedEvent | Published after application data is successfully saved and applied | `@obsidian-components/ai-api#AppDataUpdatedEvent` |
 | AttachmentStore | Save imported bytes in shared application attachment storage and return an absolute path | `@obsidian-components/ai-api#AttachmentStore` |
+| BaseItem | A named entry in the Settings panel. Groups and items share the same ID namespace | `@obsidian-components/ai-api#BaseItem` |
 | Bot | A plugin-owned messaging endpoint. Configuration and platform state remain with its plugin | `@obsidian-components/ai-api#Bot` |
 | BotAddedEvent |  | `@obsidian-components/ai-api#BotAddedEvent` |
 | BotMessage | A transport message whose identity supports idempotent delivery | `@obsidian-components/ai-api#BotMessage` |
@@ -440,6 +435,7 @@
 | FileRemovedEvent |  | `@obsidian-components/ai-api#FileRemovedEvent` |
 | FileStat | Metadata only; omitted values are unknown, not zero | `@obsidian-components/ai-api#FileStat` |
 | FileType |  | `@obsidian-components/ai-api#FileType` |
+| Group | A navigation section. Opening a group selects its first item | `@obsidian-components/ai-api#Group` |
 | HttpClients | Install an HTTP transport for matching requests or override streaming transport only | `@obsidian-components/ai-api#HttpClients` |
 | I18n | Register translation dictionaries for a module or plugin and look up text through its Localizer | `@obsidian-components/ai-api#I18n` |
 | I18nNamespaces | Dictionary types keyed by namespace. Features add entries through module augmentation | `@obsidian-components/ai-api#I18nNamespaces` |
@@ -452,7 +448,9 @@
 | InterruptionManager | Register definitions for displaying, projecting, and continuing Turn interruptions such as tool approvals and user questions | `@obsidian-components/ai-api#InterruptionManager` |
 | InterruptionRegistration | The active definition and its lifetime. Bind feature work to this signal | `@obsidian-components/ai-api#InterruptionRegistration` |
 | InterruptionViewProps | Borrowed scene inputs supplied to a plugin interruption View | `@obsidian-components/ai-api#InterruptionViewProps` |
+| Item | A page that the Settings panel can mount in each consuming position | `@obsidian-components/ai-api#Item` |
 | Localizer | A module's registered texts. Borrowers read; the registering owner disposes | `@obsidian-components/ai-api#Localizer` |
+| Manifest | Package declaration for an XDB plugin | `@obsidian-components/ai-api#Manifest` |
 | MarkdownApi | Render Markdown into a DOM container. Available when the installation supplies a renderer | `@obsidian-components/ai-api#MarkdownApi` |
 | MessageNode | A candidate and its accepted message share this node identity and content contract | `@obsidian-components/ai-api#MessageNode` |
 | ModelProviderTemplate | Product preset for creating a Provider configuration and suggesting its models | `@obsidian-components/ai-api#ModelProviderTemplate` |
@@ -468,6 +466,7 @@
 | OperatingSystem | iOS includes iPadOS; device shape does not affect plugin loading | `@obsidian-components/ai-api#OperatingSystem` |
 | PanelAction | An operation offered by one mounted panel through its header or menu | `@obsidian-components/ai-api#PanelAction` |
 | PanelHeader | Title and operations supplied by the current panel mount | `@obsidian-components/ai-api#PanelHeader` |
+| PanelItem | A registration in the Settings panel | `@obsidian-components/ai-api#PanelItem` |
 | PanelOpenMode |  | `@obsidian-components/ai-api#PanelOpenMode` |
 | PanelView | A View registered for independent navigation in the workspace | `@obsidian-components/ai-api#PanelView` |
 | PanelViewAddedEvent | A panel definition became available | `@obsidian-components/ai-api#PanelViewAddedEvent` |
@@ -483,13 +482,12 @@
 | PluginEvent |  | `@obsidian-components/ai-api#PluginEvent` |
 | PluginInfo | Current installed metadata, saved enable preference, and load state | `@obsidian-components/ai-api#PluginInfo` |
 | PluginManager | Find installed plugins, check load status, and enable, disable, or delete them | `@obsidian-components/ai-api#PluginManager` |
-| PluginManifest | Known Agent Plugins v1 metadata; readers retain additional fields. name is the stable package identity | `@obsidian-components/ai-api#PluginManifest` |
 | PluginRemovedEvent | The package left the installed plugin list | `@obsidian-components/ai-api#PluginRemovedEvent` |
 | PluginStatus | Availability of the current plugin load. A plugin waiting for dependencies starts automatically when its required Services become available. A failed load requires an explicit enable call to retry | `@obsidian-components/ai-api#PluginStatus` |
 | PluginUpdatedEvent | Package state changed. Read current for load status and diagnostics | `@obsidian-components/ai-api#PluginUpdatedEvent` |
 | SessionManager | Create, update, or delete Agent Sessions, fork a conversation branch, and read saved history | `@obsidian-components/ai-api#SessionManager` |
-| Skill | A Skill and the absolute path of its instructions | `@obsidian-components/ai-api#Skill` |
-| SkillManager | Discover and list Agent Skills, refresh the catalog, and observe Skill changes | `@obsidian-components/ai-api#SkillManager` |
+| SettingsPanelService | Register Settings pages and groups, observe changes, and open the Settings view at a page | `@obsidian-components/ai-api#SettingsPanelService` |
+| SkillSource | An absolute directory containing immediate Skill subdirectories | `@obsidian-components/ai-api#SkillSource` |
 | StepNode | One execution Step within a Turn | `@obsidian-components/ai-api#StepNode` |
 | SystemPath | A native filesystem path for Shell commands, subprocesses, and Node modules. Available on desktop only | `@obsidian-components/ai-api#SystemPath` |
 | TextBotMessagePart | Plain text received from or sent to a Bot | `@obsidian-components/ai-api#TextBotMessagePart` |
@@ -516,5 +514,4 @@
 | WorkspaceRemovedEvent | A registration was removed. The directory remains on disk | `@obsidian-components/ai-api#WorkspaceRemovedEvent` |
 | WorkspaceUpdatedEvent | Workspace settings were saved. Read them by ID | `@obsidian-components/ai-api#WorkspaceUpdatedEvent` |
 | WorkspacesChangedEvent | Reload the ordered collection after a mutation, including a reorder | `@obsidian-components/ai-api#WorkspacesChangedEvent` |
-| XdbPluginExtension | XDB metadata shared by plugin authors and the loading boundary | `@obsidian-components/ai-api#XdbPluginExtension` |
 | YamlApi | Parse YAML text and serialize JSON-compatible values as YAML | `@obsidian-components/ai-api#YamlApi` |

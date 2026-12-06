@@ -2,7 +2,7 @@ import { Plugin } from '@obsidian-components/ai-api';
 import type {
   AiApp,
   EventBusApi,
-  PluginManifest,
+  Manifest,
   SessionData,
   SessionManagerApi,
   WorkspaceData,
@@ -142,7 +142,7 @@ export default class WorkspaceManagementPlugin extends Plugin<typeof INJECT> {
 
   private mountSettings(): void {
     const api = this.api;
-    const Form = createReactView((input: { store: SettingsStore<PluginSettings>; app: AiApp; manifest: PluginManifest }) =>
+    const Form = createReactView((input: { store: SettingsStore<PluginSettings>; app: AiApp; manifest: Manifest }) =>
       createElement(WorkspaceManagementSettingsView, input),
     );
     mountSettingsView(api, Form, () => ({ app: api.app, manifest: api.manifest, store: this.store }));

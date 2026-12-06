@@ -1,6 +1,6 @@
 # 核心类型契约（@atra/api / @obsidian-components/ai-api）
 
-> 由 `inspect_docs` 拉取的官方文档快照（2026-11-20）。对应本地类型声明见 `vendor/ai-api/index.d.ts`。
+> 由 `inspect_docs` 拉取的官方文档快照（2026-11-20；「插件生命周期与清单」一节于 2026-12-06 刷新）。对应本地类型声明见 `vendor/ai-api/index.d.ts`。
 
 ## 会话状态与数据
 
@@ -213,9 +213,27 @@ export interface Model {
 }
 ```
 
-## 插件生命周期与清单
+## 插件生命周期与清单（2026-12-06 刷新）
 
 ```ts
+/** Package declaration for an XDB plugin. id 是稳定身份；name 是默认显示名，不可当身份用 */
+export interface Manifest {
+    /** Stable plugin identity across updates. */
+    readonly id: string;
+    /** Default display name. */
+    readonly name: string;
+    readonly description?: string;
+    readonly version: string;
+    readonly authors?: readonly [{ readonly name: string; readonly url?: string }];
+    /** Supported OS selectors. Omit to allow all platforms. */
+    readonly platforms?: readonly PlatformSelector[];
+    /**
+     * Display text keyed by a BCP 47 language tag (`en`, `zh-CN`, `zh-TW`)。
+     * 查找顺序：精确 locale → 中文别名（zh-HK → zh-TW）→ 基础语言 → en → 顶层文本。
+     */
+    readonly translations?: Readonly<Record<string, { readonly name?: string; readonly description?: string }>>;
+}
+
 export abstract declare class Plugin<Inject extends readonly ServiceName[] = readonly []> implements ServiceHook {
     static readonly inject: readonly ServiceName[];
     constructor(protected readonly dependencies: Dependencies<Inject>, protected readonly api: PluginContext);
@@ -231,7 +249,7 @@ export interface PluginDataApi {
     writeData(value: JsonValue): Promise<void>;
 }
 
-export type PluginStatus = 'unloaded' | 'loading' | 'loaded' | 'unloading';
+export type PluginStatus = 'loading' | 'loaded' | 'unloading' | 'unloaded' | 'waiting_for_dependencies' | 'load_failed';
 
 export interface PluginError extends Error {
     readonly type?: 'load';
@@ -240,12 +258,16 @@ export interface PluginError extends Error {
 }
 
 export interface PluginInfo {
-    readonly manifest: PluginManifest;
-    readonly path: string | undefined;
+    /** Stable plugin ID, also available as manifest.id. */
+    readonly name: string;
+    readonly manifest: Manifest;
+    /** Location of the external package. Omitted for built-in plugins. */
+    readonly path: AbsolutePath | undefined;
+    /** Saved enable preference. */
     readonly enabled: boolean;
-    readonly supported: boolean;
     readonly status: PluginStatus;
-    readonly errors: readonly PluginError[];
+    /** Last failure reported for the plugin, when available. */
+    readonly error: Error | undefined;
 }
 
 export type PluginEvent = PluginAddedEvent | PluginUpdatedEvent | PluginRemovedEvent;

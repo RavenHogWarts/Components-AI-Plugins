@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { AiApp, PluginManifest } from '@obsidian-components/ai-api';
+import type { AiApp, Manifest } from '@obsidian-components/ai-api';
 import type { SettingsStore } from 'ai-plugin-kit';
 import { Button, SettingItem, SettingSelect, SettingText, SettingsSection } from 'ai-plugin-kit';
 import { DEFAULT_SETTINGS, type PluginSettings } from './settings';
@@ -7,7 +7,7 @@ import { DEFAULT_SETTINGS, type PluginSettings } from './settings';
 export interface SessionDirectoryViewProps {
   store: SettingsStore<PluginSettings>;
   app: AiApp;
-  manifest: PluginManifest;
+  manifest: Manifest;
 }
 
 export function SessionDirectorySettingsView(props: SessionDirectoryViewProps) {

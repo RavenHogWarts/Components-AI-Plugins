@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { AiApp, ModelRef, PluginManifest, SessionData } from '@obsidian-components/ai-api';
+import type { AiApp, ModelRef, Manifest, SessionData } from '@obsidian-components/ai-api';
 import { DEFAULT_PROMPT, type PluginSettings } from './settings';
 import type { SettingsStore } from 'ai-plugin-kit';
 import { Button, SettingsSection, SettingItem, SettingSelect, SettingText, SettingTextarea } from 'ai-plugin-kit';
@@ -7,7 +7,7 @@ import { Button, SettingsSection, SettingItem, SettingSelect, SettingText, Setti
 export interface LiveSessionTitleViewProps {
   store: SettingsStore<PluginSettings>;
   app: AiApp;
-  manifest: PluginManifest;
+  manifest: Manifest;
 }
 
 function agentLabelOf(data: SessionData): string {

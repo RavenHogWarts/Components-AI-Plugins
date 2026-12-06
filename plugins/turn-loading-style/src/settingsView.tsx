@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { AiApp, PluginManifest } from '@obsidian-components/ai-api';
+import type { AiApp, Manifest } from '@obsidian-components/ai-api';
 import { SettingsSection, SettingSelect, SettingText, type SettingsStore } from 'ai-plugin-kit';
 import type { AnimEntry } from './anims';
 import { ANIM_SIZE_EM, type AnimSize, type PluginSettings } from './settings';
@@ -7,7 +7,7 @@ import { ANIM_SIZE_EM, type AnimSize, type PluginSettings } from './settings';
 export interface TurnLoadingViewProps {
   store: SettingsStore<PluginSettings>;
   app: AiApp;
-  manifest: PluginManifest;
+  manifest: Manifest;
   getAnims: () => readonly AnimEntry[];
 }
 

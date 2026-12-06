@@ -1,5 +1,5 @@
 import { Plugin } from '@obsidian-components/ai-api';
-import type { AiApp, ConversationViewProps, PluginManifest, View } from '@obsidian-components/ai-api';
+import type { AiApp, ConversationViewProps, Manifest, View } from '@obsidian-components/ai-api';
 import { createElement } from 'react';
 import { createReactView, mountSettingsView, SettingsStore } from 'ai-plugin-kit';
 import { loadSettings, type PluginSettings } from './settings';
@@ -42,7 +42,7 @@ export default class SessionDirectoryPlugin extends Plugin<typeof INJECT> {
     const Form = createReactView((input: {
       store: SettingsStore<PluginSettings>;
       app: AiApp;
-      manifest: PluginManifest;
+      manifest: Manifest;
     }) => createElement(SessionDirectorySettingsView, input));
     mountSettingsView(api, Form, () => ({ app: api.app, manifest: api.manifest, store }));
   }

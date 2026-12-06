@@ -1,6 +1,6 @@
 # 服务方法速查
 
-> 由 `scripts/snapshot-api.mjs` 生成（2026-12-04 抓取），请勿手改。每个 Service 的接口成员签名与注释摘要；
+> 由 `scripts/snapshot-api.mjs` 生成（2026-12-06 抓取），请勿手改。每个 Service 的接口成员签名与注释摘要；
 > 完整注释、示例与关联类型见 `vendor/ai-api/index.d.ts`（按文档 ID 或符号名 grep）。
 
 ## agentManager → AgentManager
@@ -225,21 +225,6 @@ listContinuable(interruptions: readonly Interruption[]): readonly Interruption[]
 on<Type extends InterruptionDefinitionEvent['type']>(eventName: Type, listener: EventListener<Extract<InterruptionDefinitionEvent, { readonly type: Type; }>>): () => void;   // * Observe future effective-definition changes. The subscriber releases the returned subscription.
 ```
 
-## jobManager → JobManager
-
-> `@obsidian-components/ai-internal-plugins#JobManager` · Schedule one-time or recurring instructions for Agent Sessions
-
-```ts
-listJobs(): Promise<readonly Job[]>;   // * Read all saved Jobs.
-saveJob(job: Job): Promise<void>;   // * * Add or replace a Job by ID. A new rule applies from the time it is saved. * With a sessionId, ensure that Session exists before saving. To bind a new Session, supply a fresh UUID. * A saved binding remembers the returned Session's workspace for recreation. * Reuse the same ID when retrying a failed save.
-deleteJob(jobId: string): Promise<void>;   // * Remove future occurrences. Already admitted executions and their Sessions are retained.
-resetJobs(): Promise<void>;   // * Restore empty defaults even if saved data is unreadable. Removes Jobs and execution records.
-executeJob(jobId: string): Promise<string>;   // * * Submit a manual execution to its Session. Return the execution ID after handoff. * If the Session is busy, the execution can remain pending while the active Turn continues. * Use getJobExecution(id) to check its status. * Rejects if handoff fails.
-listJobExecutions(jobId?: string): Promise<readonly JobExecution[]>;   // * Read executions newest first. Omit jobId to include all currently saved Jobs.
-getJobExecution(executionId: string): Promise<JobExecution | undefined>;   // * Read a single execution by its ID.
-on<Type extends JobEvent['type']>(eventName: Type, listener: EventListener<Extract<JobEvent, { readonly type: Type; }>>): () => void;   // * Observe future Job or execution events. Returns an idempotent release.
-```
-
 ## markdownRenderer → MarkdownApi
 
 > `@obsidian-components/ai-api#MarkdownApi` · Render Markdown into a DOM container. Available when the installation supplies a renderer
@@ -365,14 +350,6 @@ readonly shellPath?: string;   // * Shell executable. Omit or leave blank to use
 readonly defaultEnabled?: boolean;   // * Defaults to true. Use false to start new drafts without the active note or selection.
 ```
 
-## plugin.file-write-tools → FileWriteToolsPlugin
-
-> `@obsidian-components/ai-internal-plugins#FileWriteToolsPlugin` · Provides Agent Tools to write, edit, move, and delete workspace files. Use files for programmatic changes
-
-```ts
-on<Type extends FileEvent['type']>(eventName: Type, listener: EventListener<Extract<FileEvent, { readonly type: Type; }>>): () => void;   // * Observe future events across Sessions. Unsubscribe with the returned function. Unload also ends delivery.
-```
-
 ## plugin.mobile-connection → MobileConnectionSettings
 
 > `@obsidian-components/ai-internal-plugins#MobileConnectionSettings` · Helps model connections that fail on mobile. Select which existing model connections use Obsidian networking
@@ -411,12 +388,12 @@ on<Type extends ToolApprovalEvent['type']>(eventName: Type, listener: EventListe
 
 ```ts
 list(): Promise<readonly PluginInfo[]>;   // * Read valid, uniquely named installed packages and their current load states. Discovery has no load side effects.
-get(name: string): Promise<PluginInfo | undefined>;   // * Read current information by manifest name. Returns undefined when the plugin is absent.
-enable(name: string): Promise<void>;   // * * Persist the enable preference and start the latest package when needed. * Resolves after immediately available initialization, including when required Services are still missing. * An explicit call retries a failed load. Rejects when saving or this load attempt fails.
-disable(name: string): Promise<void>;   // * * Persist the disabled preference and release the current load and its registrations. * A previously admitted load can be disabled after its package disappears. * Resolves after cleanup. Rejects when saving or cleanup fails.
-delete(name: string): Promise<void>;   // * Disable an external plugin, then trash its package. If trash fails, the plugin stays disabled.
-readData(name: string): Promise<JsonValue | undefined>;   // * Read saved JSON for an installed plugin. Returns undefined when its data file is absent.
-writeData(name: string, value: JsonValue): Promise<void>;   // * Replace the entire saved JSON value. Await saving before applying data in a dependent operation.
+get(id: string): Promise<PluginInfo | undefined>;   // * Read current information by manifest ID. Returns undefined when the plugin is absent.
+enable(id: string): Promise<void>;   // * * Persist the enable preference and start the latest package when needed. * Resolves after immediately available initialization, including when required Services are still missing. * An explicit call retries a failed load. Rejects when saving or this load attempt fails.
+disable(id: string): Promise<void>;   // * * Persist the disabled preference and release the current load and its registrations. * A previously admitted load can be disabled after its package disappears. * Resolves after cleanup. Rejects when saving or cleanup fails.
+delete(id: string): Promise<void>;   // * Disable an external plugin, then trash its package. If trash fails, the plugin stays disabled.
+readData(id: string): Promise<JsonValue | undefined>;   // * Read saved JSON for an installed plugin. Returns undefined when its data file is absent.
+writeData(id: string, value: JsonValue): Promise<void>;   // * Replace the entire saved JSON value. Await saving before applying data in a dependent operation.
 on<Type extends PluginEvent['type']>(eventName: Type, listener: EventListener<Extract<PluginEvent, { readonly type: Type; }>>): () => void;   // * * Observe changes made by the Manager and transitions of registered plugins. * Read list or get for external changes to package files. Release the subscription when finished.
 ```
 
@@ -477,12 +454,37 @@ resolveSessionMode(mode: unknown): ToolPermissionMode;   // * * Pass the permiss
 setDefaultMode(mode: string): Promise<void>;   // * * Save the application default for new Sessions. An unsupported value uses the current effective default. * Resolves after the application settings are saved.
 ```
 
-## skillManager → SkillManager
+## settingsPanelService → SettingsPanelService
 
-> `@obsidian-components/ai-api#SkillManager` · Discover and list Agent Skills, refresh the catalog, and observe Skill changes
+> `@obsidian-components/ai-api#SettingsPanelService` · Register Settings pages and groups, observe changes, and open the Settings view at a page
 
 ```ts
-(非接口声明，见 vendor 类型文件)
+registerItem(item: PanelItem): void;   // * * Register an item or group. IDs are unique across the full panel, regardless of group or source. * @throws If the ID is already registered, including by a legacy plugin settings page.
+unregisterItem(id: string): void;   // * Withdraw a registration made with registerItem. Withdrawing a group retains its item registrations.
+getItems(): PanelItem[];   // * Return an ordered copy of the registrations, including items whose groups are unavailable.
+getItemById(id: string): PanelItem | undefined;   // * Read the current registration by ID. Legacy plugin settings use their manifest ID.
+openItem(id: string): Promise<void>;   // * * Select an item, or the first item in a group, in a Settings tab in the main workspace. * Reuse an existing Settings tab there when available and await workspace navigation. * Rejects if the target is unavailable, the group is empty, or the workspace cannot open the view.
+on<Type extends 'settings-panel.item.added' | 'settings-panel.item.removed'>(eventName: Type, listener: EventListener<{ readonly type: Type; readonly item: PanelItem; }>): () => void;   // * * Observe added or removed registrations after the current snapshot has changed. Release the subscription when done. * A legacy plugin that replaces its renderer withdraws the old registration and adds the new one in one snapshot.
+```
+
+## skillManager → SkillManager
+
+> `@atra/skill#SkillManager` · Register Skill sources and observe source changes. Discover Skills by source, name or path and delete selected Skill directories
+
+```ts
+registerSource(source: SkillSource): void;   // * Register an absolute directory. Reject duplicate normalized paths.
+unregisterSource(sourcePath: string): void;   // * Withdraw a source without changing its files. An unknown path has no effect.
+getSourceByPath(sourcePath: string): SkillSource | null;
+getSources(): SkillSource[];
+getAllSkills(): Promise<Skill[]>;   // * Read all registered sources. Equal names from different sources remain distinct.
+getSkillsBySource(sourcePath: string): Promise<Skill[]>;   // * An unregistered source has no Skills.
+getSkillByName(name: string): Promise<Skill[]>;   // * Return all exact matches in source registration order, then path order.
+getSkillByPath(skillPath: string): Promise<Skill | null>;   // * Match the exact instruction file path across all sources.
+deleteSkill(skillPath: string): Promise<void>;   // * Reject paths outside the discovered selection.
+deleteSkillsBySource(sourcePath: string): Promise<void>;   // * Trash only discovered Skill directories. Keep the source and unrelated entries.
+deleteSkills(skillPaths: string[]): Promise<void>;   // * Validate all paths before deletion. A later I/O failure does not roll back completed moves.
+on(eventName: 'skill-source.added', callback: (source: SkillSource) => void): () => void;   // * Observe a completed registration. Returns the unsubscribe function.
+on(eventName: 'skill-source.removed', callback: (sourcePath: string) => void): () => void;   // * Observe a withdrawal. Returns the unsubscribe function.
 ```
 
 ## toolManager → ToolManagerApi
@@ -594,6 +596,12 @@ stringify(value: JsonValue): string;   // * Serialize a JSON-compatible value as
 
 
 
+### plugin.chatgpt
+
+> 通过 Sign in with ChatGPT 授权使用 ChatGPT 订阅内的模型（用量由 ai-usage 插件负责）
+
+
+
 ### plugin.context-usage
 
 > Measures model request inputs and displays context usage in the Composer
@@ -603,6 +611,12 @@ stringify(value: JsonValue): string;   // * Serialize a JSON-compatible value as
 ### plugin.context-usage/composer
 
 > 
+
+
+
+### plugin.copilot
+
+> 通过设备授权使用 GitHub Copilot 模型（无用量检查，额度由 ai-usage 插件负责）
 
 
 
@@ -636,6 +650,12 @@ stringify(value: JsonValue): string;   // * Serialize a JSON-compatible value as
 
 
 
+### plugin.file-write-tools
+
+> Provides Agent Tools to write, edit, move, and delete workspace files. Use files for programmatic changes
+
+
+
 ### plugin.live-session-title
 
 > 根据对话最新内容持续更新会话标题；支持按会话 ID、标题正则、Agent 名单排除，可配置标题模型与提示词
@@ -645,6 +665,18 @@ stringify(value: JsonValue): string;   // * Serialize a JSON-compatible value as
 ### plugin.next-suggestion
 
 > Proposes the next user message after each completed turn; Tab accepts it, typing dismisses it
+
+
+
+### plugin.playwright
+
+> Browse, interact and extract content using persistent authenticated browser profiles
+
+
+
+### plugin.ravenhogwarts-plugin-updater
+
+> RavenHogWarts 插件更新器（非官方）：在 AI 设置的插件列表中为声明了更新来源（extensions['io.github.ravenhogwarts.plugins'].update）的插件提供检查/更新按钮，从 GitHub Releases 或版本清单获取新版本，下载覆盖后自动重载
 
 
 
@@ -726,12 +758,6 @@ stringify(value: JsonValue): string;   // * Serialize a JSON-compatible value as
 
 
 
-### system.jobs
-
-> Provides the Jobs page for scheduled Agent instructions. Use jobManager to schedule jobs or review runs
-
-
-
 ### system.mcp
 
 > Provides the list_server_tools and call_server_tool Agent Tools for configured MCP servers. Use mcpManager to manage servers
@@ -770,7 +796,7 @@ stringify(value: JsonValue): string;   // * Serialize a JSON-compatible value as
 
 ### system.settings
 
-> Provides the Settings page for models, Agents, Skills, MCP servers, and plugins. Use panelViewManager to open it
+> Provides the Settings view for models, Agents, Skills, MCP servers, and plugins. Use settingsPanelService to open or extend it
 
 
 
@@ -802,12 +828,8 @@ stringify(value: JsonValue): string;   // * Serialize a JSON-compatible value as
 
 | 符号 | 说明 | 文档 ID |
 | --- | --- | --- |
-| Skill | A discovered Skill and the file containing its instructions | `@atra/skill#Skill` |
-| SkillAddedEvent | A Skill appeared in the loaded catalog | `@atra/skill#SkillAddedEvent` |
-| SkillEvent |  | `@atra/skill#SkillEvent` |
-| SkillManager | Discover reusable Skill instructions, inspect the loaded catalog, and edit definitions through the configured source. Reload keeps the last successful catalog on failure. Creation and removal require source support; source notifications refresh the catalog, so reads may briefly retain the previous definitions. The application owns initial loading and disposal; callers release their own subscriptions | `@atra/skill#SkillManager` |
-| SkillRemovedEvent | The path left the loaded catalog | `@atra/skill#SkillRemovedEvent` |
-| SkillUpdatedEvent | A Skill changed at this path. Read current for the loaded definition | `@atra/skill#SkillUpdatedEvent` |
+| Skill | A discovered Skill. Its instruction file path identifies the entry across sources | `@atra/skill#Skill` |
+| SkillSource | A registered discovery directory identified by its absolute path | `@atra/skill#SkillSource` |
 
 ### @atra/mcp
 
@@ -1015,6 +1037,7 @@ stringify(value: JsonValue): string;   // * Serialize a JSON-compatible value as
 
 | 符号 | 说明 | 文档 ID |
 | --- | --- | --- |
+| CollapsibleNodeViewDefinition | A title and optional body inside the transcript's standard disclosure | `@obsidian-components/ai-ui#CollapsibleNodeViewDefinition` |
 | CompactionPayload |  | `@obsidian-components/ai-ui#CompactionPayload` |
 | MessagePart | Native user content projected for display without runtime or host dependencies | `@obsidian-components/ai-ui#MessagePart` |
 | MessagePartContext |  | `@obsidian-components/ai-ui#MessagePartContext` |
@@ -1035,6 +1058,7 @@ stringify(value: JsonValue): string;   // * Serialize a JSON-compatible value as
 | 符号 | 说明 | 文档 ID |
 | --- | --- | --- |
 | AskUserEvent | Saved askUser requests and accepted answers | `@obsidian-components/ai-internal-plugins#AskUserEvent` |
+| CollapsibleNodeViewDefinition | Standard node layout with a text or interactive title and optional custom content | `@obsidian-components/ai-internal-plugins#CollapsibleNodeViewDefinition` |
 | CompactionCompletedEvent | The Context up to and including throughMessageId is represented by summary. The input of this event's Turn is the request, not history: it is never summarized and stays after the summary | `@obsidian-components/ai-internal-plugins#CompactionCompletedEvent` |
 | CompactionEvent | Saved manual and automatic summary attempts in Session history | `@obsidian-components/ai-internal-plugins#CompactionEvent` |
 | CompactionFailedEvent | This summary attempt failed. The Turn may still continue | `@obsidian-components/ai-internal-plugins#CompactionFailedEvent` |
@@ -1055,10 +1079,6 @@ stringify(value: JsonValue): string;   // * Serialize a JSON-compatible value as
 | ConversationSessionDataProps |  | `@obsidian-components/ai-internal-plugins#ConversationSessionDataProps` |
 | ConversationViewProps | Input for a registered Conversation block | `@obsidian-components/ai-internal-plugins#ConversationViewProps` |
 | EditorExtension | Build a CodeMirror extension for the current editing area | `@obsidian-components/ai-internal-plugins#EditorExtension` |
-| FileAddedEvent | A file tool created a file or moved one to this absolute path | `@obsidian-components/ai-internal-plugins#FileAddedEvent` |
-| FileEvent | Saved file tool mutations. A move records both paths. File system watchers are separate | `@obsidian-components/ai-internal-plugins#FileEvent` |
-| FileRemovedEvent | A file tool removed a file or moved it away from this path | `@obsidian-components/ai-internal-plugins#FileRemovedEvent` |
-| FileUpdatedEvent | A file tool changed this file | `@obsidian-components/ai-internal-plugins#FileUpdatedEvent` |
 | Job | A saved instruction delivered to a Session at each scheduled occurrence | `@obsidian-components/ai-internal-plugins#Job` |
 | JobAddedEvent | A new Job was saved | `@obsidian-components/ai-internal-plugins#JobAddedEvent` |
 | JobEvent | Future Jobs notifications. Read the current records from jobManager. Session history stores the underlying Turn facts | `@obsidian-components/ai-internal-plugins#JobEvent` |
@@ -1073,6 +1093,7 @@ stringify(value: JsonValue): string;   // * Serialize a JSON-compatible value as
 | JobExecutionStartedEvent | The Session accepted the user message for this execution | `@obsidian-components/ai-internal-plugins#JobExecutionStartedEvent` |
 | JobExecutionStatus |  | `@obsidian-components/ai-internal-plugins#JobExecutionStatus` |
 | JobExecutionUnavailableEvent | The associated Session was removed | `@obsidian-components/ai-internal-plugins#JobExecutionUnavailableEvent` |
+| JobManager | Manage scheduled Jobs and query their executions | `@obsidian-components/ai-internal-plugins#JobManager` |
 | JobRemovedEvent | A Job was removed. Already admitted executions can continue | `@obsidian-components/ai-internal-plugins#JobRemovedEvent` |
 | JobUpdatedEvent | An existing Job was saved | `@obsidian-components/ai-internal-plugins#JobUpdatedEvent` |
 | JobsResetEvent | The Jobs store was reset. Reload the collection | `@obsidian-components/ai-internal-plugins#JobsResetEvent` |
@@ -1085,7 +1106,7 @@ stringify(value: JsonValue): string;   // * Serialize a JSON-compatible value as
 | NodeViewProps |  | `@obsidian-components/ai-internal-plugins#NodeViewProps` |
 | QuestionAnswerData | Distinct answers for one question. Single-choice questions accept exactly one answer | `@obsidian-components/ai-internal-plugins#QuestionAnswerData` |
 | QuestionRequestData | One ask_user question. An empty options list allows free text only | `@obsidian-components/ai-internal-plugins#QuestionRequestData` |
-| SessionCompactionSettings | Configure automatic summaries for long conversations. Save this JSON using pluginManager with the manifest name `session-compaction`, then reload the enabled plugin to apply it. Read and preserve existing settings before replacing the JSON | `@obsidian-components/ai-internal-plugins#SessionCompactionSettings` |
+| SessionCompactionSettings | Configure automatic summaries for long conversations. Save this JSON using pluginManager with the manifest ID `session-compaction`, then reload the enabled plugin to apply it. Read and preserve existing settings before replacing the JSON | `@obsidian-components/ai-internal-plugins#SessionCompactionSettings` |
 | SessionState | Read-only observation owned by a mounted Conversation | `@obsidian-components/ai-internal-plugins#SessionState` |
 | ToolApprovalDecision | Allow or reject the proposed call. Approval does not guarantee execution | `@obsidian-components/ai-internal-plugins#ToolApprovalDecision` |
 | ToolApprovalEvent | Saved toolApproval requests and accepted decisions | `@obsidian-components/ai-internal-plugins#ToolApprovalEvent` |
@@ -1183,6 +1204,7 @@ stringify(value: JsonValue): string;   // * Serialize a JSON-compatible value as
 | AppData | Readable application settings. Missing or unreadable values use application defaults; the persistence boundary retains their original data until explicitly changed. Unknown fields and unavailable plugin references survive unrelated edits | `@obsidian-components/ai-api#AppData` |
 | AppDataChange | Synchronous immutable replacement; undefined declines the write | `@obsidian-components/ai-api#AppDataChange` |
 | AppDataUpdatedEvent | Published after application data is successfully saved and applied | `@obsidian-components/ai-api#AppDataUpdatedEvent` |
+| BaseItem | A named entry in the Settings panel. Groups and items share the same ID namespace | `@obsidian-components/ai-api#BaseItem` |
 | Bot | A plugin-owned messaging endpoint. Configuration and platform state remain with its plugin | `@obsidian-components/ai-api#Bot` |
 | BotAddedEvent |  | `@obsidian-components/ai-api#BotAddedEvent` |
 | BotMessage | A transport message whose identity supports idempotent delivery | `@obsidian-components/ai-api#BotMessage` |
@@ -1204,6 +1226,7 @@ stringify(value: JsonValue): string;   // * Serialize a JSON-compatible value as
 | FileRemovedEvent |  | `@obsidian-components/ai-api#FileRemovedEvent` |
 | FileStat | Metadata only; omitted values are unknown, not zero | `@obsidian-components/ai-api#FileStat` |
 | FileType |  | `@obsidian-components/ai-api#FileType` |
+| Group | A navigation section. Opening a group selects its first item | `@obsidian-components/ai-api#Group` |
 | I18nNamespaces | Dictionary types keyed by namespace. Features add entries through module augmentation | `@obsidian-components/ai-api#I18nNamespaces` |
 | ImageBotMessagePart | An image transferred through a Bot | `@obsidian-components/ai-api#ImageBotMessagePart` |
 | InterruptionDefinition | A plugin's load-scoped interpretation and optional response to persisted Turn interrupts. Absence leaves facts intact | `@obsidian-components/ai-api#InterruptionDefinition` |
@@ -1213,7 +1236,9 @@ stringify(value: JsonValue): string;   // * Serialize a JSON-compatible value as
 | InterruptionDefinitionUpdatedEvent | The effective definition changed, including restoration of an earlier contribution | `@obsidian-components/ai-api#InterruptionDefinitionUpdatedEvent` |
 | InterruptionRegistration | The active definition and its lifetime. Bind feature work to this signal | `@obsidian-components/ai-api#InterruptionRegistration` |
 | InterruptionViewProps | Borrowed scene inputs supplied to a plugin interruption View | `@obsidian-components/ai-api#InterruptionViewProps` |
+| Item | A page that the Settings panel can mount in each consuming position | `@obsidian-components/ai-api#Item` |
 | Localizer | A module's registered texts. Borrowers read; the registering owner disposes | `@obsidian-components/ai-api#Localizer` |
+| Manifest | Package declaration for an XDB plugin | `@obsidian-components/ai-api#Manifest` |
 | MessageNode | A candidate and its accepted message share this node identity and content contract | `@obsidian-components/ai-api#MessageNode` |
 | ModelProviderTemplate | Product preset for creating a Provider configuration and suggesting its models | `@obsidian-components/ai-api#ModelProviderTemplate` |
 | ModelTemplateAddedEvent | A provider settings template became available | `@obsidian-components/ai-api#ModelTemplateAddedEvent` |
@@ -1226,6 +1251,7 @@ stringify(value: JsonValue): string;   // * Serialize a JSON-compatible value as
 | OperatingSystem | iOS includes iPadOS; device shape does not affect plugin loading | `@obsidian-components/ai-api#OperatingSystem` |
 | PanelAction | An operation offered by one mounted panel through its header or menu | `@obsidian-components/ai-api#PanelAction` |
 | PanelHeader | Title and operations supplied by the current panel mount | `@obsidian-components/ai-api#PanelHeader` |
+| PanelItem | A registration in the Settings panel | `@obsidian-components/ai-api#PanelItem` |
 | PanelOpenMode |  | `@obsidian-components/ai-api#PanelOpenMode` |
 | PanelView | A View registered for independent navigation in the workspace | `@obsidian-components/ai-api#PanelView` |
 | PanelViewAddedEvent | A panel definition became available | `@obsidian-components/ai-api#PanelViewAddedEvent` |
@@ -1239,11 +1265,10 @@ stringify(value: JsonValue): string;   // * Serialize a JSON-compatible value as
 | PluginDataApi | JSON access for the current plugin load. Persisted data survives unloading and reloading | `@obsidian-components/ai-api#PluginDataApi` |
 | PluginEvent |  | `@obsidian-components/ai-api#PluginEvent` |
 | PluginInfo | Current installed metadata, saved enable preference, and load state | `@obsidian-components/ai-api#PluginInfo` |
-| PluginManifest | Known Agent Plugins v1 metadata; readers retain additional fields. name is the stable package identity | `@obsidian-components/ai-api#PluginManifest` |
 | PluginRemovedEvent | The package left the installed plugin list | `@obsidian-components/ai-api#PluginRemovedEvent` |
 | PluginStatus | Availability of the current plugin load. A plugin waiting for dependencies starts automatically when its required Services become available. A failed load requires an explicit enable call to retry | `@obsidian-components/ai-api#PluginStatus` |
 | PluginUpdatedEvent | Package state changed. Read current for load status and diagnostics | `@obsidian-components/ai-api#PluginUpdatedEvent` |
-| Skill | A Skill and the absolute path of its instructions | `@obsidian-components/ai-api#Skill` |
+| SkillSource | An absolute directory containing immediate Skill subdirectories | `@obsidian-components/ai-api#SkillSource` |
 | StepNode | One execution Step within a Turn | `@obsidian-components/ai-api#StepNode` |
 | SystemPath | A native filesystem path for Shell commands, subprocesses, and Node modules. Available on desktop only | `@obsidian-components/ai-api#SystemPath` |
 | TextBotMessagePart | Plain text received from or sent to a Bot | `@obsidian-components/ai-api#TextBotMessagePart` |
@@ -1267,4 +1292,3 @@ stringify(value: JsonValue): string;   // * Serialize a JSON-compatible value as
 | WorkspaceRemovedEvent | A registration was removed. The directory remains on disk | `@obsidian-components/ai-api#WorkspaceRemovedEvent` |
 | WorkspaceUpdatedEvent | Workspace settings were saved. Read them by ID | `@obsidian-components/ai-api#WorkspaceUpdatedEvent` |
 | WorkspacesChangedEvent | Reload the ordered collection after a mutation, including a reorder | `@obsidian-components/ai-api#WorkspacesChangedEvent` |
-| XdbPluginExtension | XDB metadata shared by plugin authors and the loading boundary | `@obsidian-components/ai-api#XdbPluginExtension` |

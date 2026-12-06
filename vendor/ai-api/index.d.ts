@@ -1,7 +1,7 @@
 /**
  * @obsidian-components/ai-api 本地类型声明（仅类型，无运行时代码）。
  *
- * 由 scripts/snapshot-api.mjs 从 docs/api/snapshot.json（2026-12-04 抓取）生成，请勿手改；
+ * 由 scripts/snapshot-api.mjs 从 docs/api/snapshot.json（2026-12-06 抓取）生成，请勿手改；
  * 上游契约变化时重新抓取并生成。各包的声明按原样扁平收纳到一个模块里，便于插件直接
  * import type { X } from '@obsidian-components/ai-api'；运行时该模块由应用插件加载器提供，
  * 构建时必须保持 external。完整说明（含 @example）用 grep 搜索符号名即可。
@@ -24,71 +24,54 @@ export interface App {
 
 // ==================== @atra/skill ====================
 // 生成器修正：源自 @atra/skill#Skill
-/** A discovered Skill and the file containing its instructions. */
+/** A discovered Skill. Its instruction file path identifies the entry across sources. */
 export interface AtraSkill {
+    readonly path: string;
+    readonly sourcePath: string;
     readonly name: string;
     readonly description: string;
-    readonly path: string;
     readonly author?: string;
     readonly version?: string;
 }
 
-/** A Skill appeared in the loaded catalog. */
-export interface SkillAddedEvent<Definition extends Skill = Skill> {
-    readonly type: 'skill.added';
-    readonly path: Definition['path'];
-    readonly current: Definition;
-}
-
-export type SkillEvent<Definition extends Skill = Skill> = SkillAddedEvent<Definition> | SkillUpdatedEvent<Definition> | SkillRemovedEvent<Definition>;
-
 // 生成器修正：源自 @atra/skill#SkillManager
 /**
- * Discover reusable Skill instructions, inspect the loaded catalog, and edit definitions through the configured source.
- * Reload keeps the last successful catalog on failure. Creation and removal require source support;
- * source notifications refresh the catalog, so reads may briefly retain the previous definitions.
- * The application owns initial loading and disposal; callers release their own subscriptions.
- *
- * @example
- * ```ts
- * // Given an injected skillManager:
- * const release = skillManager.on('skill.updated', (event) => console.log(event));
- * try {
- *   await skillManager.reload();
- *   console.log(skillManager.list());
- * } finally {
- *   release();
- * }
- * ```
+ * Register discovery directories and query their current Skill files. Registration is synchronous
+ * and performs no scan. Queries skip missing directories and malformed definitions.
+ * Deletion moves each selected Skill directory, including supporting files, to trash.
+ * Release subscriptions and unregister owned sources when the caller is disposed.
  */
-export interface AtraSkillManager<Definition extends Skill = Skill> {
-    /** Check whether the Agent definition selects this Skill name, independently of the loaded catalog. */
-    containsSkill(agent: AgentData, skillName: string): boolean;
-    /** Read the current successfully loaded definitions. */
-    list(): readonly Definition[];
-    /** Observe definition changes; the subscriber owns the returned release. */
-    on<Type extends SkillEvent<Definition>['type']>(eventName: Type, listener: EventListener<Extract<SkillEvent<Definition>, {
-        readonly type: Type;
-    }>>): () => void;
-    /** Refresh from the current source; a failed refresh retains the previous definitions. */
-    reload(): Promise<void>;
-    /** Persist a named Skill when the source supports creation; reject otherwise. Source notifications refresh the catalog. */
-    create(name: string): Promise<Definition>;
-    /** Remove a Skill by its source path when removal is supported; reject otherwise. The catalog may briefly retain its old entry. */
-    remove(path: Definition['path']): Promise<void>;
+export interface AtraSkillManager {
+    /** Register an absolute directory. Reject duplicate normalized paths. */
+    registerSource(source: SkillSource): void;
+    /** Withdraw a source without changing its files. An unknown path has no effect. */
+    unregisterSource(sourcePath: string): void;
+    getSourceByPath(sourcePath: string): SkillSource | null;
+    getSources(): SkillSource[];
+    /** Read all registered sources. Equal names from different sources remain distinct. */
+    getAllSkills(): Promise<Skill[]>;
+    /** An unregistered source has no Skills. */
+    getSkillsBySource(sourcePath: string): Promise<Skill[]>;
+    /** Return all exact matches in source registration order, then path order. */
+    getSkillByName(name: string): Promise<Skill[]>;
+    /** Match the exact instruction file path across all sources. */
+    getSkillByPath(skillPath: string): Promise<Skill | null>;
+    /** Reject paths outside the discovered selection. */
+    deleteSkill(skillPath: string): Promise<void>;
+    /** Trash only discovered Skill directories. Keep the source and unrelated entries. */
+    deleteSkillsBySource(sourcePath: string): Promise<void>;
+    /** Validate all paths before deletion. A later I/O failure does not roll back completed moves. */
+    deleteSkills(skillPaths: string[]): Promise<void>;
+    /** Observe a completed registration. Returns the unsubscribe function. */
+    on(eventName: 'skill-source.added', callback: (source: SkillSource) => void): () => void;
+    /** Observe a withdrawal. Returns the unsubscribe function. */
+    on(eventName: 'skill-source.removed', callback: (sourcePath: string) => void): () => void;
 }
 
-/** The path left the loaded catalog. */
-export interface SkillRemovedEvent<Definition extends Skill = Skill> {
-    readonly type: 'skill.removed';
-    readonly path: Definition['path'];
-}
-
-/** A Skill changed at this path. Read current for the loaded definition. */
-export interface SkillUpdatedEvent<Definition extends Skill = Skill> {
-    readonly type: 'skill.updated';
-    readonly path: Definition['path'];
-    readonly current: Definition;
+// 生成器修正：源自 @atra/skill#SkillSource
+/** A registered discovery directory identified by its absolute path. */
+export interface AtraSkillSource {
+    readonly path: string;
 }
 
 // ==================== @atra/mcp ====================
@@ -2362,14 +2345,27 @@ interface Services {
 }
 
 interface Services {
-    readonly 'plugin.file-write-tools': FileWriteToolsPlugin;
-}
-
-interface Services {
     readonly webSearchProviderManager: WebSearchProviderManager;
 }
 
 // ==================== @obsidian-components/ai-ui（对话视图 UI） ====================
+/** A title and optional body inside the transcript's standard disclosure. */
+export interface CollapsibleNodeViewDefinition<Context = unknown> {
+    /** Match this node type before calling matches. */
+    readonly type: string;
+    /**
+     * Lucide icon name as copied from lucide.dev, e.g. `square-chevrons-down`.
+     * Unknown names use the default tool or document icon.
+     */
+    readonly icon?: string;
+    /** Plain text or an inline view. Links and buttons in the title act independently of disclosure. */
+    readonly title: string | NodeViewDefinition<Context>['view'];
+    /** Replaces the default tool details. The transcript renders child nodes after this body. */
+    readonly content?: NodeViewDefinition<Context>['view'];
+    /** Narrow the match within this type. Omit to accept every node of this type. */
+    matches?(node: TranscriptNode): boolean;
+}
+
 export interface CompactionPayload {
     readonly turnId?: string;
     readonly compactionId?: string;
@@ -2525,7 +2521,7 @@ export interface AskUserPlugin {
 
 /**
  * Configure the desktop Bash tool. Save this JSON using pluginManager with the
- * manifest name `bash-tool`, then reload the enabled plugin to apply it.
+ * manifest ID `bash-tool`, then reload the enabled plugin to apply it.
  * Read and preserve existing settings before replacing the JSON.
  *
  * @example
@@ -2797,7 +2793,7 @@ export interface ConversationViewService {
 
 /**
  * Choose whether new message drafts follow the active Obsidian note or selection.
- * Save this JSON using pluginManager with the manifest name `editor-context`,
+ * Save this JSON using pluginManager with the manifest ID `editor-context`,
  * then reload the enabled plugin. A draft's explicit /Context choice takes precedence.
  *
  * @example
@@ -2818,46 +2814,6 @@ export interface EditorContextSettings {
 
 /** Build a CodeMirror extension for the current editing area. */
 export type EditorExtension = (editor: ComposerEditorInstance) => Extension;
-
-/** A file tool created a file or moved one to this absolute path. */
-export interface FileAddedEvent extends EventData {
-    readonly type: 'file.added';
-    readonly turnId: string;
-    readonly payload: {
-        readonly path: AbsolutePath;
-    };
-}
-
-// 生成器修正：源自 @obsidian-components/ai-internal-plugins#FileEvent
-/** Saved file tool mutations. A move records both paths. File system watchers are separate. */
-export type FileEvent = FileAddedEvent | FileUpdatedEvent | FileToolRemovedEvent;
-
-// 生成器修正：源自 @obsidian-components/ai-internal-plugins#FileRemovedEvent
-/** A file tool removed a file or moved it away from this path. */
-export interface FileToolRemovedEvent extends EventData {
-    readonly type: 'file.removed';
-    readonly turnId: string;
-    readonly payload: {
-        readonly path: AbsolutePath;
-    };
-}
-
-/** A file tool changed this file. */
-export interface FileUpdatedEvent extends EventData {
-    readonly type: 'file.updated';
-    readonly turnId: string;
-    readonly payload: {
-        readonly path: AbsolutePath;
-    };
-}
-
-/** Observe saved file mutations from write tools. Use files for programmatic changes. */
-export interface FileWriteToolsPlugin {
-    /** Observe future events across Sessions. Unsubscribe with the returned function. Unload also ends delivery. */
-    on<Type extends FileEvent['type']>(eventName: Type, listener: EventListener<Extract<FileEvent, {
-        readonly type: Type;
-    }>>): () => void;
-}
 
 /** A saved instruction delivered to a Session at each scheduled occurrence. */
 export interface Job {
@@ -3034,7 +2990,7 @@ export interface JobsResetEvent {
 /**
  * Select existing model connections that should use Obsidian networking on mobile.
  * Use modelProviderManager to look up connection names and manage URLs or credentials.
- * Save this JSON using pluginManager with the manifest name `mobile-connection`,
+ * Save this JSON using pluginManager with the manifest ID `mobile-connection`,
  * then reload the enabled plugin. Saving the selection on desktop does not change desktop networking.
  *
  * @example
@@ -3099,7 +3055,7 @@ export interface SessionCompactionPlugin {
 
 /**
  * Configure automatic summaries for long conversations. Save this JSON using pluginManager
- * with the manifest name `session-compaction`, then reload the enabled plugin to apply it.
+ * with the manifest ID `session-compaction`, then reload the enabled plugin to apply it.
  * Read and preserve existing settings before replacing the JSON.
  *
  * @example
@@ -3205,7 +3161,7 @@ export interface SessionToolApprovalService {
 
 /**
  * Configure automatic titles for new conversations. Save this JSON using pluginManager
- * with the manifest name `auto-session-title`, then reload the enabled plugin to apply it.
+ * with the manifest ID `auto-session-title`, then reload the enabled plugin to apply it.
  * Read and preserve existing settings before replacing the JSON.
  *
  * @example
@@ -3347,6 +3303,13 @@ export interface TranscriptView {
     unregisterTurnProgress(id: string): void;
     /** Matching definitions are tried latest first, with built-in fallback. */
     registerNodeView(definition: NodeViewDefinition, options?: {
+        readonly signal?: AbortSignal;
+    }): symbol;
+    /**
+     * Register a standard collapsible node. Both registration methods share one newest-first order.
+     * Only the first match renders. Abort the signal or pass the returned reference to unregisterNodeView to withdraw it.
+     */
+    registerCollapsibleNodeView(definition: CollapsibleNodeViewDefinition, options?: {
         readonly signal?: AbortSignal;
     }): symbol;
     /** Withdraw only this renderer registration. */
@@ -5164,6 +5127,7 @@ export interface AiServices {
     readonly transcriptProjectorManager: AiApp['transcriptProjectorManager'];
     readonly transcriptFactory: AiApp['transcriptFactory'];
     readonly panelViewManager: AiApp['panelViewManager'];
+    readonly settingsPanelService: SettingsPanelService;
     readonly mcpManager: AiApp['mcpManager'];
     readonly skillManager: AiApp['skillManager'];
     readonly botProviderManager: AiApp['botProviderManager'];
@@ -5175,6 +5139,8 @@ export interface AiServices {
  * Unknown fields and unavailable plugin references survive unrelated edits.
  */
 export interface AppData {
+    /** User-managed Skill directories. Omit for the initial AI skills folder. An empty list disables it. */
+    readonly skillSources?: readonly SkillSource[];
     /** Preferred Agent when creating a Session without an explicit Agent; empty falls back to the available list. */
     readonly defaultAgentId: string;
     /** Preferred configured model and its reasoning settings. */
@@ -5235,6 +5201,17 @@ export interface AppDataUpdatedEvent {
 export interface AttachmentStore {
     /** Save a copy of the bytes and return its `vault:/…` absolute path after writing succeeds. */
     save(bytes: Uint8Array, mediaType?: string, fileName?: string): Promise<AbsolutePath>;
+}
+
+/** A named entry in the Settings panel. Groups and items share the same ID namespace. */
+export interface BaseItem {
+    readonly id: string;
+    readonly name: string;
+    /** Optional Lucide icon name. */
+    readonly icon?: string;
+    readonly type?: string;
+    /** Ascending order within the entry's section. Defaults to zero. */
+    readonly order?: number;
 }
 
 /** A plugin-owned messaging endpoint. Configuration and platform state remain with its plugin. */
@@ -5475,6 +5452,11 @@ export interface FileStat {
 
 export type FileType = 'file' | 'directory';
 
+/** A navigation section. Opening a group selects its first item. */
+export interface Group extends BaseItem {
+    readonly type: 'group';
+}
+
 /**
  * Select borrowed HTTP clients for application requests. The last matching registration wins.
  * The application owns selection; each registering plugin owns its client and network activity.
@@ -5668,12 +5650,60 @@ export interface InterruptionViewProps<App = unknown> {
     readonly requests: readonly Interruption[];
 }
 
+/** A page that the Settings panel can mount in each consuming position. */
+export interface Item extends BaseItem {
+    readonly type: 'item';
+    /** Omit to show the page in the top section. A missing group hides the page until the group is registered. */
+    readonly groupId?: string;
+    readonly renderer: ViewRendererConstructor<PanelViewProps>;
+}
+
 /** A module's registered texts. Borrowers read; the registering owner disposes. */
 export interface Localizer<T extends object> {
     /** Read the selected immutable dictionary. Throws after this registration or application closes. */
     get(): Readonly<T>;
     /** Revoke only this registration. Idempotent; an old release cannot revoke a newer registration. */
     dispose(): void;
+}
+
+/** Package declaration for an XDB plugin. */
+export interface Manifest {
+    /** Stable plugin identity across updates. */
+    readonly id: string;
+    /** Default display name. */
+    readonly name: string;
+    readonly description?: string;
+    readonly version: string;
+    readonly authors?: readonly [
+        {
+            readonly name: string;
+            readonly url?: string;
+        }
+    ];
+    /** Supported OS selectors. Omit to allow all platforms. */
+    readonly platforms?: readonly PlatformSelector[];
+    /**
+     * Display text keyed by a BCP 47 language tag accepted by `Intl.getCanonicalLocales`,
+     * such as `en`, `zh-CN`, or `zh-TW`. Use hyphens between subtags. Lookup skips
+     * invalid tags and blank values.
+     * For each field, the app tries the exact locale, a Chinese locale alias (such as
+     * `zh-HK` to `zh-TW`), the base language, then `en`. It uses the top-level manifest
+     * text when no entry supplies that field.
+     *
+     * @example A fragment of `plugin.json`.
+     * ```json
+     * {
+     *   "translations": {
+     *     "fr": { "name": "Recherche web", "description": "Rechercher sur le Web." },
+     *     "es-MX": { "name": "Búsqueda web" }
+     *   }
+     * }
+     * ```
+     */
+    readonly translations?: Readonly<Record<string, {
+        readonly name?: string;
+        readonly description?: string;
+    }>>;
 }
 
 /** Render Markdown into a DOM container supplied by the caller. */
@@ -5825,6 +5855,9 @@ export interface PanelHeader {
     readonly menu?: readonly (readonly PanelAction[])[];
 }
 
+/** A registration in the Settings panel. */
+export type PanelItem = Item | Group;
+
 export type PanelOpenMode = 'current' | 'tab' | 'split' | 'panel';
 
 /** A View registered for independent navigation in the workspace. */
@@ -5935,8 +5968,8 @@ export interface PluginAddedEvent {
 export interface PluginContext extends PluginDataApi {
     /** Borrowed application capabilities. Do not dispose shared Managers. */
     readonly app: AiApp;
-    /** name is the stable plugin identity. */
-    readonly manifest: PluginManifest;
+    /** The package declaration. Use its id for registration keys. */
+    readonly manifest: Manifest;
     /** Cancels when this load or the application stops. Private work must observe it. */
     readonly signal: AbortSignal;
     /**
@@ -5944,6 +5977,9 @@ export interface PluginContext extends PluginDataApi {
      * after load succeeds. It borrows the standard Settings root. The mounted view releases its resources in unmount.
      * Internal React views share product Providers; independently bundled views own their React context.
      * Cancellation withdraws this capability automatically and rejects further changes, including from cleanup.
+     * The Settings panel uses the manifest ID. If another entry owns that ID, open this form from plugin management.
+     *
+     * @deprecated Use `settingsPanelService` to register new Settings pages.
      */
     setSettingsView(renderer: ViewRendererConstructor<Record<string, never>> | undefined): void;
     /**
@@ -5980,9 +6016,9 @@ export type PluginEvent = PluginAddedEvent | PluginUpdatedEvent | PluginRemovedE
 
 /** Current installed metadata, saved enable preference, and load state. */
 export interface PluginInfo {
-    /** Stable name from the manifest. */
+    /** Stable plugin ID, also available as manifest.id. */
     readonly name: string;
-    readonly manifest: PluginManifest;
+    readonly manifest: Manifest;
     /** Location of the external package. Omitted for built-in plugins. */
     readonly path?: AbsolutePath;
     /** Saved enable preference. */
@@ -5994,7 +6030,7 @@ export interface PluginInfo {
 
 /**
  * Discover installed AI plugins, manage enable preferences, and read or replace saved plugin JSON.
- * Inspect the plugin Service for its documented settings. Use the manifest name, without the
+ * Inspect the plugin Service for its documented settings. Use the manifest ID, without the
  * `plugin.` prefix, for Manager operations. Read existing data before saving and preserve unrelated fields.
  * To apply settings read on load, save the data, disable the plugin, then enable it.
  * Await controls for the same plugin in order.
@@ -6020,14 +6056,15 @@ export interface PluginInfo {
  * Use the `files` Service to write package files. This Manager's readData and writeData operate on saved plugin
  * JSON. Change enable preferences through enable and disable.
  *
- * The directory name only locates the package. The name in plugin.json is its stable identity; choose a unique
- * lowercase kebab-case name and describe the feature in description. Keep the name unchanged after installation.
+ * The directory name only locates the package. Choose a unique lowercase kebab-case id and retain it across updates.
+ * Use name and description for display text.
  * A minimal plugin.json is:
  *
  * ```json
  * {
- *   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
- *   "name": "example",
+ *   "id": "example",
+ *   "name": "Example",
+ *   "version": "1.0.0",
  *   "description": "Show a message in this plugin's Settings view."
  * }
  * ```
@@ -6052,8 +6089,7 @@ export interface PluginInfo {
  * to your plugin, for example `.xdb--ExampleMessage` for the example package. Use the mounted container's ownerDocument
  * to create DOM elements for the correct window.
  *
- * Set extensions["io.github.vran-dev.xdb"].platforms in plugin.json to restrict loading, for example
- * `"extensions": { "io.github.vran-dev.xdb": { "platforms": ["desktop"] } }`.
+ * Set platforms in plugin.json to restrict loading, for example `"platforms": ["desktop"]`.
  * Omit platforms to allow all platforms. A nonempty array accepts all, desktop, mobile, windows, linux, macos,
  * android and ios. Values are combined: desktop covers Windows, Linux and macOS; mobile covers Android and iOS,
  * including iPadOS. Platform compatibility does not guarantee that a particular native module is available.
@@ -6066,7 +6102,7 @@ export interface PluginInfo {
  * not resolved, so skip only the behavior that needs it. Discover capabilities by name and description, then read
  * each Service's doc for its actual methods, inputs and release rules.
  *
- * A plugin is itself a Service named `plugin.<manifest.name>`. It may expose its own on(eventName, listener)
+ * A plugin is itself a Service named `plugin.<manifest.id>`. It may expose its own on(eventName, listener)
  * method directly. For a JavaScript plugin, describe the supported events, listener arguments and release rules
  * in static doc. Return an unsubscribe function and stop delivering events when this.api.signal aborts.
  * Subscribe to an existing domain Service instead when it already exposes the event.
@@ -6106,8 +6142,8 @@ export interface PluginInfo {
  *
  * ### Load and verify
  *
- * After writing a package, await enable(name) to load it. For an enabled plugin whose files changed,
- * await disable(name) before enabling it again. Await get(name) to inspect the resulting status.
+ * After writing a package, await enable(id) to load it. For an enabled plugin whose files changed,
+ * await disable(id) before enabling it again. Await get(id) to inspect the resulting status.
  *
  * @example
  * ```ts
@@ -6143,26 +6179,26 @@ export interface PluginInfo {
 export interface PluginManager {
     /** Read valid, uniquely named installed packages and their current load states. Discovery has no load side effects. */
     list(): Promise<readonly PluginInfo[]>;
-    /** Read current information by manifest name. Returns undefined when the plugin is absent. */
-    get(name: string): Promise<PluginInfo | undefined>;
+    /** Read current information by manifest ID. Returns undefined when the plugin is absent. */
+    get(id: string): Promise<PluginInfo | undefined>;
     /**
      * Persist the enable preference and start the latest package when needed.
      * Resolves after immediately available initialization, including when required Services are still missing.
      * An explicit call retries a failed load. Rejects when saving or this load attempt fails.
      */
-    enable(name: string): Promise<void>;
+    enable(id: string): Promise<void>;
     /**
      * Persist the disabled preference and release the current load and its registrations.
      * A previously admitted load can be disabled after its package disappears.
      * Resolves after cleanup. Rejects when saving or cleanup fails.
      */
-    disable(name: string): Promise<void>;
+    disable(id: string): Promise<void>;
     /** Disable an external plugin, then trash its package. If trash fails, the plugin stays disabled. */
-    delete(name: string): Promise<void>;
+    delete(id: string): Promise<void>;
     /** Read saved JSON for an installed plugin. Returns undefined when its data file is absent. */
-    readData(name: string): Promise<JsonValue | undefined>;
+    readData(id: string): Promise<JsonValue | undefined>;
     /** Replace the entire saved JSON value. Await saving before applying data in a dependent operation. */
-    writeData(name: string, value: JsonValue): Promise<void>;
+    writeData(id: string, value: JsonValue): Promise<void>;
     /**
      * Observe changes made by the Manager and transitions of registered plugins.
      * Read list or get for external changes to package files. Release the subscription when finished.
@@ -6170,28 +6206,6 @@ export interface PluginManager {
     on<Type extends PluginEvent['type']>(eventName: Type, listener: EventListener<Extract<PluginEvent, {
         readonly type: Type;
     }>>): () => void;
-}
-
-/** Known Agent Plugins v1 metadata; readers retain additional fields. name is the stable package identity. */
-export interface PluginManifest {
-    readonly $schema: 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json';
-    /** Stable package name, validated using the standard name constraints. */
-    readonly name: string;
-    readonly description?: string;
-    readonly version?: string;
-    readonly author?: {
-        readonly name?: string;
-        readonly email?: string;
-        readonly url?: string;
-    };
-    readonly homepage?: string;
-    readonly repository?: string;
-    readonly license?: string;
-    readonly keywords?: readonly string[];
-    /** Client-specific objects keyed by their namespace. */
-    readonly extensions?: Readonly<Record<string, Readonly<Record<string, unknown>>>> & {
-        readonly 'io.github.vran-dev.xdb'?: XdbPluginExtension;
-    };
 }
 
 /** The package left the installed plugin list. */
@@ -6229,13 +6243,39 @@ export interface SessionManager extends SessionManagerApi {
     resolveDefaults(agent?: string, model?: ModelRef): Promise<SessionConfig<AgentData>>;
 }
 
-/** A Skill and the absolute path of its instructions. */
-export interface Skill extends AtraSkill {
-    readonly path: AbsolutePath;
+/** Register and open Settings pages through the `settingsPanelService` service. */
+export interface SettingsPanelService {
+    /**
+     * Register an item or group. IDs are unique across the full panel, regardless of group or source.
+     * @throws If the ID is already registered, including by a legacy plugin settings page.
+     */
+    registerItem(item: PanelItem): void;
+    /** Withdraw a registration made with registerItem. Withdrawing a group retains its item registrations. */
+    unregisterItem(id: string): void;
+    /** Return an ordered copy of the registrations, including items whose groups are unavailable. */
+    getItems(): PanelItem[];
+    /** Read the current registration by ID. Legacy plugin settings use their manifest ID. */
+    getItemById(id: string): PanelItem | undefined;
+    /**
+     * Select an item, or the first item in a group, in a Settings tab in the main workspace.
+     * Reuse an existing Settings tab there when available and await workspace navigation.
+     * Rejects if the target is unavailable, the group is empty, or the workspace cannot open the view.
+     */
+    openItem(id: string): Promise<void>;
+    /**
+     * Observe added or removed registrations after the current snapshot has changed. Release the subscription when done.
+     * A legacy plugin that replaces its renderer withdraws the old registration and adds the new one in one snapshot.
+     */
+    on<Type extends 'settings-panel.item.added' | 'settings-panel.item.removed'>(eventName: Type, listener: EventListener<{
+        readonly type: Type;
+        readonly item: PanelItem;
+    }>): () => void;
 }
 
-/** Discover and manage application Skills. Their instruction paths can be passed to FileApi. */
-export type SkillManager = AtraSkillManager<Skill>;
+/** An absolute directory containing immediate Skill subdirectories. */
+export interface SkillSource extends AtraSkillSource {
+    readonly path: AbsolutePath;
+}
 
 /** One execution Step within a Turn. */
 export interface StepNode extends TranscriptNode {
@@ -6489,13 +6529,6 @@ export interface WorkspaceUpdatedEvent {
 /** Reload the ordered collection after a mutation, including a reorder. */
 export interface WorkspacesChangedEvent {
     readonly type: 'workspaces.changed';
-}
-
-/** XDB metadata shared by plugin authors and the loading boundary. */
-export interface XdbPluginExtension extends Readonly<Record<string, unknown>> {
-    readonly displayName?: string;
-    /** Supported OS selectors; omitted means all. Empty arrays are invalid. */
-    readonly platforms?: readonly PlatformSelector[];
 }
 
 /** Convert between YAML text and data. */

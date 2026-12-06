@@ -1,5 +1,5 @@
 import { Plugin } from '@obsidian-components/ai-api';
-import type { AiApp, PluginManifest } from '@obsidian-components/ai-api';
+import type { AiApp, Manifest } from '@obsidian-components/ai-api';
 import { createElement } from 'react';
 import { loadSettings, type PluginSettings } from './settings';
 import { createReactView, mountSettingsView, SettingsStore } from 'ai-plugin-kit';
@@ -64,7 +64,7 @@ export default class LiveSessionTitlePlugin extends Plugin<typeof INJECT> {
     const Form = createReactView((input: {
       store: SettingsStore<PluginSettings>;
       app: AiApp;
-      manifest: PluginManifest;
+      manifest: Manifest;
     }) => createElement(LiveSessionTitleSettingsView, input));
     mountSettingsView(api, Form, () => ({ app: api.app, manifest: api.manifest, store }));
   }

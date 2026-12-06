@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { AiApp, PluginManifest } from '@obsidian-components/ai-api';
+import type { AiApp, Manifest } from '@obsidian-components/ai-api';
 import { SettingNote, SettingsSection, SettingSelect, SettingText, type SettingsStore } from 'ai-plugin-kit';
 import { isEnabled, type PluginSettings } from './settings';
 import type { UsageTarget } from './providers';
@@ -7,7 +7,7 @@ import type { UsageTarget } from './providers';
 export interface AiUsageViewProps {
   store: SettingsStore<PluginSettings>;
   app: AiApp;
-  manifest: PluginManifest;
+  manifest: Manifest;
   getTargets: () => readonly UsageTarget[];
   /** 说明块正文渲染器（markdownRenderer.render 绑定），用于 MD/HTML */
   renderMarkdown?: (content: string, container: HTMLElement, signal: AbortSignal) => Promise<void>;

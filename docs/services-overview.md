@@ -1,4 +1,4 @@
-# 应用服务总览（85 项 · 2026-12-04 抓取）
+# 应用服务总览（88 项 · 2026-12-06 抓取）
 
 > 由 `scripts/snapshot-api.mjs` 从 `docs/api/snapshot.json` 生成，请勿手改。方法签名见 `api/services.md`，
 > 类型索引见 `api/symbols.md`，完整声明见 `vendor/ai-api/index.d.ts`；重新抓取步骤见 AGENTS.md §4。
@@ -25,7 +25,6 @@
 | httpClients | Install an HTTP transport for matching requests or override streaming transport only | `@obsidian-components/ai-api#HttpClients` |
 | i18n | Register translation dictionaries for a module or plugin and look up text through its Localizer | `@obsidian-components/ai-api#I18n` |
 | interruptionManager | Register definitions for displaying, projecting, and continuing Turn interruptions such as tool approvals and user questions | `@obsidian-components/ai-api#InterruptionManager` |
-| jobManager | Schedule one-time or recurring instructions for Agent Sessions | `@obsidian-components/ai-internal-plugins#JobManager` |
 | markdownRenderer | Render Markdown into a DOM container. Available when the installation supplies a renderer | `@obsidian-components/ai-api#MarkdownApi` |
 | mcpManager | Add, update, remove, and look up configured Model Context Protocol (MCP) servers | `@atra/mcp#McpManager` |
 | messageTransformerManager | Register ordered transforms that append, prepend, or replace content on matching newly created messages | `@atra/api#MessageTransformerManager` |
@@ -40,7 +39,8 @@
 | sessionManager | Create, update, or delete Agent Sessions, fork a conversation branch, and read saved history | `@obsidian-components/ai-api#SessionManager` |
 | sessionMessageInboxManager | Manage queued user messages, observe Inbox changes, and deliver messages to Turns | `@atra/api#SessionMessageInboxManager` |
 | sessionToolApprovalService | Manage tool permission modes and handlers. Request, list, and resolve tool approvals in a Session | `@obsidian-components/ai-internal-plugins#SessionToolApprovalService` |
-| skillManager | Discover and list Agent Skills, refresh the catalog, and observe Skill changes | `@obsidian-components/ai-api#SkillManager` |
+| settingsPanelService | Register Settings pages and groups, observe changes, and open the Settings view at a page | `@obsidian-components/ai-api#SettingsPanelService` |
+| skillManager | Register Skill sources and observe source changes. Discover Skills by source, name or path and delete selected Skill directories | `@atra/skill#SkillManager` |
 | toolManager | Register, remove, and look up Agent Tools, and observe registration changes | `@atra/api#ToolManagerApi` |
 | transcriptFactory | Create the Transcript that follows a Session: it interprets the Session's events with the rules of transcriptProjectorManager and keeps up with every update | `@obsidian-components/ai-api#TranscriptFactory` |
 | transcriptProjectorManager | Register and observe rules that turn recorded Session events into Transcript nodes | `@obsidian-components/ai-api#TranscriptProjectorManager` |
@@ -56,14 +56,13 @@
 | system.conversation | Provides the Conversation panel for sending messages and reviewing replies. Use conversationViewService to open or extend it | `system.conversation` |
 | system.editor-references | Suggests files, folders, and Agents after @ and Skills after / | `system.editor-references` |
 | system.enter-to-submit | Sends the message with Enter in AI message editors | `system.enter-to-submit` |
-| system.jobs | Provides the Jobs page for scheduled Agent instructions. Use jobManager to schedule jobs or review runs | `system.jobs` |
 | system.mcp | Provides the list_server_tools and call_server_tool Agent Tools for configured MCP servers. Use mcpManager to manage servers | `system.mcp` |
 | system.model-providers | Makes built-in model providers available in Settings. Use modelProviderManager to configure connections and models | `system.model-providers` |
 | system.new-conversation | Starts a new Conversation in the current workspace panel | `system.new-conversation` |
 | system.obsidian-editor | Supports native Obsidian note editor extensions. Use obsidianEditorExtensions to add an extension | `system.obsidian-editor` |
 | system.plugin-panel | Adds a shortcut to AI Settings in the Session List | `system.plugin-panel` |
 | system.session-list | Provides the searchable Session List. Use sessionListView to extend it or sessionManager to manage Sessions | `system.session-list` |
-| system.settings | Provides the Settings page for models, Agents, Skills, MCP servers, and plugins. Use panelViewManager to open it | `system.settings` |
+| system.settings | Provides the Settings view for models, Agents, Skills, MCP servers, and plugins. Use settingsPanelService to open or extend it | `system.settings` |
 | system.skills | Provides the skill Agent Tool to load Skills during a Session. Use skillManager to manage Skills | `system.skills` |
 | system.system-info-reminder | Records the Session working directory, execution time and environment in the model context | `system.system-info-reminder` |
 | system.tool-output | Truncates long tool results and links to the complete text saved in the Session | `system.tool-output` |
@@ -79,18 +78,22 @@
 | plugin.auto-session-title | Generates titles for new conversations. Configure the title model, prompt, and fallback length | `@obsidian-components/ai-internal-plugins#TitleSettings` |
 | plugin.bash-tool | Provides the bash Agent Tool to run shell commands on desktop. Configure the shell and command timeouts | `@obsidian-components/ai-internal-plugins#BashToolSettingsData` |
 | plugin.bot-send-tool | Provides the bot_send Agent Tool to send files and progress updates to the chat connected to the current Session | `plugin.bot-send-tool` |
+| plugin.chatgpt | 通过 Sign in with ChatGPT 授权使用 ChatGPT 订阅内的模型（用量由 ai-usage 插件负责） | `plugin.chatgpt` |
 | plugin.context-usage | Measures model request inputs and displays context usage in the Composer | `plugin.context-usage` |
 | plugin.context-usage/composer |  | `plugin.context-usage/composer` |
+| plugin.copilot | 通过设备授权使用 GitHub Copilot 模型（无用量检查，额度由 ai-usage 插件负责） | `plugin.copilot` |
 | plugin.creator | Provides the Creator Agent and the query_services, inspect_docs, and execute_js Agent Tools for discovering APIs and configuring plugins | `plugin.creator` |
 | plugin.desktop-proxy | Streams HTTP responses through Obsidian on desktop. Use http to send requests | `plugin.desktop-proxy` |
 | plugin.dev-hot-reload | 开发工具：部署文件变化时自动重载对应插件，deploy 即时生效 | `plugin.dev-hot-reload` |
 | plugin.editor-context | Adds the active Obsidian note or selected text to message drafts. Configure the default or toggle a draft with /Context | `@obsidian-components/ai-internal-plugins#EditorContextSettings` |
 | plugin.feishu-bot | Chat with an AI Agent through Feishu / Lark. Direct messages to the bot start or continue an Agent session | `plugin.feishu-bot` |
 | plugin.file-read-tools | Provides Agent Tools to read and search workspace files and open them where supported. Use files for programmatic reads | `plugin.file-read-tools` |
-| plugin.file-write-tools | Provides Agent Tools to write, edit, move, and delete workspace files. Use files for programmatic changes | `@obsidian-components/ai-internal-plugins#FileWriteToolsPlugin` |
+| plugin.file-write-tools | Provides Agent Tools to write, edit, move, and delete workspace files. Use files for programmatic changes | `plugin.file-write-tools` |
 | plugin.live-session-title | 根据对话最新内容持续更新会话标题；支持按会话 ID、标题正则、Agent 名单排除，可配置标题模型与提示词 | `plugin.live-session-title` |
 | plugin.mobile-connection | Helps model connections that fail on mobile. Select which existing model connections use Obsidian networking | `@obsidian-components/ai-internal-plugins#MobileConnectionSettings` |
 | plugin.next-suggestion | Proposes the next user message after each completed turn; Tab accepts it, typing dismisses it | `plugin.next-suggestion` |
+| plugin.playwright | Browse, interact and extract content using persistent authenticated browser profiles | `plugin.playwright` |
+| plugin.ravenhogwarts-plugin-updater | RavenHogWarts 插件更新器（非官方）：在 AI 设置的插件列表中为声明了更新来源（extensions['io.github.ravenhogwarts.plugins'].update）的插件提供检查/更新按钮，从 GitHub Releases 或版本清单获取新版本，下载覆盖后自动重载 | `plugin.ravenhogwarts-plugin-updater` |
 | plugin.session-compaction | Summarizes earlier messages in long conversations. Configure when to summarize, which model to use, and what the summary should cover | `@obsidian-components/ai-internal-plugins#SessionCompactionPlugin` |
 | plugin.session-compaction/editor |  | `plugin.session-compaction/editor` |
 | plugin.session-notification | Shows system notifications when a conversation finishes, encounters an error, or needs a reply or tool approval | `plugin.session-notification` |

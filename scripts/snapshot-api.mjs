@@ -49,6 +49,7 @@ for (const doc of typeDocs) {
 const RENAME = new Map([
   ['@atra/skill#Skill', 'AtraSkill'],
   ['@atra/skill#SkillManager', 'AtraSkillManager'],
+  ['@atra/skill#SkillSource', 'AtraSkillSource'],
   // 与 ai-api 的 FileApi 变更事件 FileRemovedEvent（type: 'remove'）同名；这里是文件工具发布的 'file.removed' 事件
   ['@obsidian-components/ai-internal-plugins#FileRemovedEvent', 'FileToolRemovedEvent'],
 ]);
@@ -57,6 +58,8 @@ const SKIP = new Set([
   '@obsidian-components/ai-internal-plugins#NodeViewDefinition',
   '@obsidian-components/ai-internal-plugins#NodeViewProps',
   '@obsidian-components/ai-internal-plugins#NodeActionDefinition',
+  // ai-ui 同名类型的别名（= GenericCollapsibleNodeViewDefinition<Context>），与上面三条同类
+  '@obsidian-components/ai-internal-plugins#CollapsibleNodeViewDefinition',
 ]);
 // 对声明文本的定点修正
 const PATCH = new Map([

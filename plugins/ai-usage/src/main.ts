@@ -1,5 +1,5 @@
 import { Plugin } from '@obsidian-components/ai-api';
-import type { AiApp, ModelProviderConfig, ModelProviderEvent, PluginManifest } from '@obsidian-components/ai-api';
+import type { AiApp, ModelProviderConfig, ModelProviderEvent, Manifest } from '@obsidian-components/ai-api';
 import { createElement } from 'react';
 import { createReactView, mountSettingsView, PollingStore, SettingsStore } from 'ai-plugin-kit';
 import {
@@ -226,7 +226,7 @@ export default class AiUsagePlugin extends Plugin<typeof INJECT> {
     const Form = createReactView((input: {
       store: SettingsStore<PluginSettings>;
       app: AiApp;
-      manifest: PluginManifest;
+      manifest: Manifest;
       getTargets: () => readonly UsageTarget[];
       renderMarkdown?: (content: string, container: HTMLElement, signal: AbortSignal) => Promise<void>;
     }) => createElement(AiUsageSettingsView, input));

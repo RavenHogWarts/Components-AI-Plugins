@@ -1,6 +1,6 @@
 import { createElement } from 'react';
 import { Plugin } from '@obsidian-components/ai-api';
-import type { AiApp, Dependencies, MessageTransformer, PluginContext, PluginManifest } from '@obsidian-components/ai-api';
+import type { AiApp, Dependencies, MessageTransformer, PluginContext, Manifest } from '@obsidian-components/ai-api';
 import { createReactView, createWorkspaceGuideTransformer, mountSettingsView, SettingsStore } from 'ai-plugin-kit';
 import type { WorkspaceFileAccess } from 'ai-plugin-kit';
 import { loadSettings, DEFAULT_SETTINGS, type PluginSettings } from './settings';
@@ -55,7 +55,7 @@ export default class AgentsMdPlugin extends Plugin<typeof INJECT> {
     const api = this.api;
     const store = this.store;
     if (!store) return;
-    const Form = createReactView((input: { store: SettingsStore<PluginSettings>; app: AiApp; manifest: PluginManifest }) =>
+    const Form = createReactView((input: { store: SettingsStore<PluginSettings>; app: AiApp; manifest: Manifest }) =>
       createElement(AgentsMdSettingsView, input),
     );
     mountSettingsView(api, Form, () => ({ store, app: api.app, manifest: api.manifest }));
