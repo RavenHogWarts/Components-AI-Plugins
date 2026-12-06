@@ -1,13 +1,18 @@
 {
-  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
-  "name": "agents-md",
+  "id": "agents-md",
+  "name": "AGENTS.md 项目指南",
   "description": "自动读取仓库根目录的 AGENTS.md 作为项目工作指南，在 Agent 执行仓库任务前注入模型上下文。",
-  "version": "0.2.3",
+  "version": "0.2.4",
+  "authors": [
+    {
+      "name": "RavenHogWarts",
+      "url": "https://github.com/RavenHogWarts"
+    }
+  ],
+  "platforms": [
+    "all"
+  ],
   "license": "MIT",
-  "author": {
-    "name": "RavenHogWarts",
-    "url": "https://github.com/RavenHogWarts"
-  },
   "homepage": "https://github.com/RavenHogWarts/Components-AI-Plugins/tree/main/plugins/agents-md",
   "repository": "https://github.com/RavenHogWarts/Components-AI-Plugins",
   "keywords": [
@@ -16,15 +21,26 @@
     "guidelines",
     "workspace"
   ],
-  "extensions": {
-    "xdb-ai": {
-      "updateUrl": "https://github.com/RavenHogWarts/Components-AI-Plugins"
+  "translations": {
+    "zh-CN": {
+      "name": "AGENTS.md 项目指南",
+      "description": "自动读取仓库根目录的 AGENTS.md 作为项目工作指南，在 Agent 执行仓库任务前注入模型上下文。"
     },
-    "io.github.vran-dev.xdb": {
-      "displayName": "AGENTS.md 项目指南",
-      "platforms": [
-        "all"
-      ]
+    "zh-TW": {
+      "name": "AGENTS.md 專案指南",
+      "description": "自動讀取倉庫根目錄的 AGENTS.md 作為專案工作指南，在 Agent 執行倉庫任務前注入模型上下文。"
+    },
+    "en": {
+      "name": "AGENTS.md Project Guidelines",
+      "description": "Automatically reads AGENTS.md from the repository root as project guidelines and injects it into the model context before the Agent runs repository tasks."
+    }
+  },
+  "extensions": {
+    "io.github.ravenhogwarts.plugins": {
+      "update": {
+        "type": "github-releases",
+        "url": "https://github.com/RavenHogWarts/Components-AI-Plugins"
+      }
     }
   }
 }

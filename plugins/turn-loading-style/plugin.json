@@ -1,13 +1,18 @@
 {
-  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
-  "name": "turn-loading-style",
+  "id": "turn-loading-style",
+  "name": "加载指示器",
   "description": "自定义对话处理中的加载动画与提示文字",
-  "version": "0.2.4",
+  "version": "0.2.5",
+  "authors": [
+    {
+      "name": "RavenHogWarts",
+      "url": "https://github.com/RavenHogWarts"
+    }
+  ],
+  "platforms": [
+    "all"
+  ],
   "license": "MIT",
-  "author": {
-    "name": "RavenHogWarts",
-    "url": "https://github.com/RavenHogWarts"
-  },
   "homepage": "https://github.com/RavenHogWarts/Components-AI-Plugins/tree/main/plugins/turn-loading-style",
   "repository": "https://github.com/RavenHogWarts/Components-AI-Plugins",
   "keywords": [
@@ -16,15 +21,26 @@
     "animation",
     "theme"
   ],
-  "extensions": {
-    "xdb-ai": {
-      "updateUrl": "https://github.com/RavenHogWarts/Components-AI-Plugins"
+  "translations": {
+    "zh-CN": {
+      "name": "加载指示器",
+      "description": "自定义对话处理中的加载动画与提示文字"
     },
-    "io.github.vran-dev.xdb": {
-      "displayName": "加载指示器",
-      "platforms": [
-        "all"
-      ]
+    "zh-TW": {
+      "name": "載入指示器",
+      "description": "自訂對話處理中的載入動畫與提示文字"
+    },
+    "en": {
+      "name": "Loading Indicator",
+      "description": "Customizes the loading animation and the text shown while the conversation is processing."
+    }
+  },
+  "extensions": {
+    "io.github.ravenhogwarts.plugins": {
+      "update": {
+        "type": "github-releases",
+        "url": "https://github.com/RavenHogWarts/Components-AI-Plugins"
+      }
     }
   }
 }

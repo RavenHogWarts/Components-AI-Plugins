@@ -1,13 +1,18 @@
 {
-  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
-  "name": "session-toc",
+  "id": "session-toc",
+  "name": "会话目录快速跳转",
   "description": "在对话窗口侧边提供会话内目录（TOC）：悬浮预览各轮次用户输入内容，点击快速滚动跳转到对应轮次。",
-  "version": "0.1.3",
+  "version": "0.1.4",
+  "authors": [
+    {
+      "name": "RavenHogWarts",
+      "url": "https://github.com/RavenHogWarts"
+    }
+  ],
+  "platforms": [
+    "all"
+  ],
   "license": "MIT",
-  "author": {
-    "name": "RavenHogWarts",
-    "url": "https://github.com/RavenHogWarts"
-  },
   "homepage": "https://github.com/RavenHogWarts/Components-AI-Plugins/tree/main/plugins/session-toc",
   "repository": "https://github.com/RavenHogWarts/Components-AI-Plugins",
   "keywords": [
@@ -15,15 +20,26 @@
     "navigation",
     "session"
   ],
-  "extensions": {
-    "xdb-ai": {
-      "updateUrl": "https://github.com/RavenHogWarts/Components-AI-Plugins"
+  "translations": {
+    "zh-CN": {
+      "name": "会话目录快速跳转",
+      "description": "在对话窗口侧边提供会话内目录（TOC）：悬浮预览各轮次用户输入内容，点击快速滚动跳转到对应轮次。"
     },
-    "io.github.vran-dev.xdb": {
-      "displayName": "会话目录快速跳转",
-      "platforms": [
-        "all"
-      ]
+    "zh-TW": {
+      "name": "會話目錄快速跳轉",
+      "description": "在對話視窗側邊提供會話內目錄（TOC）：懸浮預覽各輪次使用者輸入內容，點擊快速捲動跳轉到對應輪次。"
+    },
+    "en": {
+      "name": "Session TOC",
+      "description": "Adds a table of contents beside the conversation: hover to preview each turn's user input and click to jump to it."
+    }
+  },
+  "extensions": {
+    "io.github.ravenhogwarts.plugins": {
+      "update": {
+        "type": "github-releases",
+        "url": "https://github.com/RavenHogWarts/Components-AI-Plugins"
+      }
     }
   }
 }

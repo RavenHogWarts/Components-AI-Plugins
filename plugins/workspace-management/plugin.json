@@ -1,28 +1,44 @@
 {
-  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
-  "name": "workspace-management",
+  "id": "workspace-management",
+  "name": "工作区管理",
   "description": "工作区增强，设置中逐项开关：拖拽会话到其他工作区；删除工作区按钮默认关闭（可强制彻底删除会话），优先使用官方「更多 → 删除工作区」。",
-  "version": "0.4.1",
+  "version": "0.4.2",
+  "authors": [
+    {
+      "name": "RavenHogWarts",
+      "url": "https://github.com/RavenHogWarts"
+    }
+  ],
+  "platforms": [
+    "all"
+  ],
   "license": "MIT",
-  "author": {
-    "name": "RavenHogWarts",
-    "url": "https://github.com/RavenHogWarts"
-  },
   "homepage": "https://github.com/RavenHogWarts/Components-AI-Plugins/tree/main/plugins/workspace-management",
   "repository": "https://github.com/RavenHogWarts/Components-AI-Plugins",
   "keywords": [
     "workspace",
     "cleanup"
   ],
-  "extensions": {
-    "xdb-ai": {
-      "updateUrl": "https://github.com/RavenHogWarts/Components-AI-Plugins"
+  "translations": {
+    "zh-CN": {
+      "name": "工作区管理",
+      "description": "工作区增强，设置中逐项开关：拖拽会话到其他工作区；删除工作区按钮默认关闭（可强制彻底删除会话），优先使用官方「更多 → 删除工作区」。"
     },
-    "io.github.vran-dev.xdb": {
-      "displayName": "工作区管理",
-      "platforms": [
-        "all"
-      ]
+    "zh-TW": {
+      "name": "工作區管理",
+      "description": "工作區增強，設定中逐項開關：拖曳會話到其他工作區；刪除工作區按鈕預設關閉（可強制徹底刪除會話），優先使用官方「更多 → 刪除工作區」。"
+    },
+    "en": {
+      "name": "Workspace Management",
+      "description": "Workspace enhancements, each toggleable in settings: drag sessions between workspaces; the delete-workspace button is off by default (can force permanent session deletion) — prefer the official \"More → Delete workspace\"."
+    }
+  },
+  "extensions": {
+    "io.github.ravenhogwarts.plugins": {
+      "update": {
+        "type": "github-releases",
+        "url": "https://github.com/RavenHogWarts/Components-AI-Plugins"
+      }
     }
   }
 }

@@ -1,13 +1,18 @@
 {
-  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
-  "name": "copilot",
+  "id": "copilot",
+  "name": "GitHub Copilot",
   "description": "通过设备授权使用 GitHub Copilot 模型（无用量检查，额度由 ai-usage 插件负责）。",
-  "version": "0.1.0",
+  "version": "0.1.1",
+  "authors": [
+    {
+      "name": "RavenHogWarts",
+      "url": "https://github.com/RavenHogWarts"
+    }
+  ],
+  "platforms": [
+    "all"
+  ],
   "license": "MIT",
-  "author": {
-    "name": "RavenHogWarts",
-    "url": "https://github.com/RavenHogWarts"
-  },
   "homepage": "https://github.com/RavenHogWarts/Components-AI-Plugins/tree/main/plugins/copilot",
   "repository": "https://github.com/RavenHogWarts/Components-AI-Plugins",
   "keywords": [
@@ -15,15 +20,26 @@
     "github",
     "model"
   ],
-  "extensions": {
-    "xdb-ai": {
-      "updateUrl": "https://github.com/RavenHogWarts/Components-AI-Plugins"
+  "translations": {
+    "zh-CN": {
+      "name": "GitHub Copilot",
+      "description": "通过设备授权使用 GitHub Copilot 模型（无用量检查，额度由 ai-usage 插件负责）。"
     },
-    "io.github.vran-dev.xdb": {
-      "displayName": "GitHub Copilot",
-      "platforms": [
-        "all"
-      ]
+    "zh-TW": {
+      "name": "GitHub Copilot",
+      "description": "透過裝置授權使用 GitHub Copilot 模型（無用量檢查，額度由 ai-usage 外掛負責）。"
+    },
+    "en": {
+      "name": "GitHub Copilot",
+      "description": "Uses GitHub Copilot models via device authorization (no usage check; quotas are handled by the ai-usage plugin)."
+    }
+  },
+  "extensions": {
+    "io.github.ravenhogwarts.plugins": {
+      "update": {
+        "type": "github-releases",
+        "url": "https://github.com/RavenHogWarts/Components-AI-Plugins"
+      }
     }
   }
 }

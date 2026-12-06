@@ -1,5 +1,5 @@
 import { Plugin } from '@obsidian-components/ai-api';
-import type { AiApp, PluginManifest } from '@obsidian-components/ai-api';
+import type { AiApp, Manifest } from '@obsidian-components/ai-api';
 import { createElement } from 'react';
 import { createReactView, mountSettingsView, SettingsStore } from 'ai-plugin-kit';
 import { loadAnims, type AnimEntry, type AnimRuntime } from './anims';
@@ -28,9 +28,8 @@ export default class TurnLoadingStylePlugin extends Plugin<typeof INJECT> {
     const { api } = this;
     const { pluginManager, files } = this.dependencies;
     this.store = new SettingsStore(api, loadSettings(await api.readData()), loadSettings);
-    // 包目录以 pluginManager 登记为准：目录名可与清单名不同（如 wechat/ → wechat-bot）
-    const packageDir =
-      (await pluginManager.get(api.manifest.name))?.path ?? `.agents/plugins/${api.manifest.name}`;
+    // 包目录以 pluginManager 登记为准：目录名可与清单 id 不同（如 wechat/ → wechat-bot）
+    const packageDir = (await pluginManager.get(api.manifest.id))?.path ?? `.agents/plugins/${api.manifest.id}`;
     this.anims = await loadAnims(files, packageDir);
     if (api.signal.aborted) {
       this.anims.dispose();
@@ -44,7 +43,7 @@ export default class TurnLoadingStylePlugin extends Plugin<typeof INJECT> {
     const Form = createReactView((input: {
       store: SettingsStore<PluginSettings>;
       app: AiApp;
-      manifest: PluginManifest;
+      manifest: Manifest;
       getAnims: () => readonly AnimEntry[];
     }) => createElement(TurnLoadingSettingsView, input));
     mountSettingsView(api, Form, () => ({

@@ -1,13 +1,18 @@
 {
-  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
-  "name": "ai-usage",
+  "id": "ai-usage",
+  "name": "AI 用量监控",
   "description": "监控已配置模型的用量（GLM/DeepSeek/Codex CLI/GitHub Copilot），支持正向/逆向显示与按模型开关",
-  "version": "0.6.0",
+  "version": "0.6.1",
+  "authors": [
+    {
+      "name": "RavenHogWarts",
+      "url": "https://github.com/RavenHogWarts"
+    }
+  ],
+  "platforms": [
+    "all"
+  ],
   "license": "MIT",
-  "author": {
-    "name": "RavenHogWarts",
-    "url": "https://github.com/RavenHogWarts"
-  },
   "homepage": "https://github.com/RavenHogWarts/Components-AI-Plugins/tree/main/plugins/ai-usage",
   "repository": "https://github.com/RavenHogWarts/Components-AI-Plugins",
   "keywords": [
@@ -18,15 +23,26 @@
     "codex",
     "copilot"
   ],
-  "extensions": {
-    "xdb-ai": {
-      "updateUrl": "https://github.com/RavenHogWarts/Components-AI-Plugins"
+  "translations": {
+    "zh-CN": {
+      "name": "AI 用量监控",
+      "description": "监控已配置模型的用量（GLM/DeepSeek/Codex CLI/GitHub Copilot），支持正向/逆向显示与按模型开关"
     },
-    "io.github.vran-dev.xdb": {
-      "displayName": "AI 用量监控",
-      "platforms": [
-        "all"
-      ]
+    "zh-TW": {
+      "name": "AI 用量監控",
+      "description": "監控已設定模型的用量（GLM/DeepSeek/Codex CLI/GitHub Copilot），支援正向/逆向顯示與按模型開關"
+    },
+    "en": {
+      "name": "AI Usage Monitor",
+      "description": "Monitors usage of configured models (GLM/DeepSeek/Codex CLI/GitHub Copilot), with remaining/used display modes and per-model toggles."
+    }
+  },
+  "extensions": {
+    "io.github.ravenhogwarts.plugins": {
+      "update": {
+        "type": "github-releases",
+        "url": "https://github.com/RavenHogWarts/Components-AI-Plugins"
+      }
     }
   }
 }

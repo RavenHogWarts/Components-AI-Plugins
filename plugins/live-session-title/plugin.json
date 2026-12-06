@@ -1,13 +1,18 @@
 {
-  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
-  "name": "live-session-title",
+  "id": "live-session-title",
+  "name": "会话标题动态更新",
   "description": "根据对话最新内容持续更新会话标题；支持按会话 ID、标题正则、Agent 名单排除，可配置标题模型与提示词。",
-  "version": "0.3.2",
+  "version": "0.3.3",
+  "authors": [
+    {
+      "name": "RavenHogWarts",
+      "url": "https://github.com/RavenHogWarts"
+    }
+  ],
+  "platforms": [
+    "all"
+  ],
   "license": "MIT",
-  "author": {
-    "name": "RavenHogWarts",
-    "url": "https://github.com/RavenHogWarts"
-  },
   "homepage": "https://github.com/RavenHogWarts/Components-AI-Plugins/tree/main/plugins/live-session-title",
   "repository": "https://github.com/RavenHogWarts/Components-AI-Plugins",
   "keywords": [
@@ -15,15 +20,26 @@
     "title",
     "automation"
   ],
-  "extensions": {
-    "xdb-ai": {
-      "updateUrl": "https://github.com/RavenHogWarts/Components-AI-Plugins"
+  "translations": {
+    "zh-CN": {
+      "name": "会话标题动态更新",
+      "description": "根据对话最新内容持续更新会话标题；支持按会话 ID、标题正则、Agent 名单排除，可配置标题模型与提示词。"
     },
-    "io.github.vran-dev.xdb": {
-      "displayName": "会话标题动态更新",
-      "platforms": [
-        "all"
-      ]
+    "zh-TW": {
+      "name": "會話標題動態更新",
+      "description": "根據對話最新內容持續更新會話標題；支援按會話 ID、標題正則、Agent 名單排除，可設定標題模型與提示詞。"
+    },
+    "en": {
+      "name": "Live Session Title",
+      "description": "Keeps the session title updated from the latest conversation content; exclusions by session ID, title regex and Agent list, with a configurable title model and prompt."
+    }
+  },
+  "extensions": {
+    "io.github.ravenhogwarts.plugins": {
+      "update": {
+        "type": "github-releases",
+        "url": "https://github.com/RavenHogWarts/Components-AI-Plugins"
+      }
     }
   }
 }

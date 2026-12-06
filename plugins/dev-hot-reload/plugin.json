@@ -1,13 +1,18 @@
 {
-  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
-  "name": "dev-hot-reload",
+  "id": "dev-hot-reload",
+  "name": "热重载（开发工具）",
   "description": "开发工具：部署文件变化时自动重载对应插件，deploy 即时生效",
-  "version": "0.1.1",
+  "version": "0.1.2",
+  "authors": [
+    {
+      "name": "RavenHogWarts",
+      "url": "https://github.com/RavenHogWarts"
+    }
+  ],
+  "platforms": [
+    "desktop"
+  ],
   "license": "MIT",
-  "author": {
-    "name": "RavenHogWarts",
-    "url": "https://github.com/RavenHogWarts"
-  },
   "homepage": "https://github.com/RavenHogWarts/Components-AI-Plugins/tree/main/plugins/dev-hot-reload",
   "repository": "https://github.com/RavenHogWarts/Components-AI-Plugins",
   "keywords": [
@@ -15,15 +20,26 @@
     "hot-reload",
     "watch"
   ],
-  "extensions": {
-    "xdb-ai": {
-      "updateUrl": "https://github.com/RavenHogWarts/Components-AI-Plugins"
+  "translations": {
+    "zh-CN": {
+      "name": "热重载（开发工具）",
+      "description": "开发工具：部署文件变化时自动重载对应插件，deploy 即时生效"
     },
-    "io.github.vran-dev.xdb": {
-      "displayName": "热重载（开发工具）",
-      "platforms": [
-        "desktop"
-      ]
+    "zh-TW": {
+      "name": "熱重載（開發工具）",
+      "description": "開發工具：部署檔案變化時自動重載對應外掛，deploy 即時生效"
+    },
+    "en": {
+      "name": "Hot Reload (Dev Tool)",
+      "description": "Developer tool: reloads a plugin automatically when its deployed files change, so deploy takes effect immediately."
+    }
+  },
+  "extensions": {
+    "io.github.ravenhogwarts.plugins": {
+      "update": {
+        "type": "github-releases",
+        "url": "https://github.com/RavenHogWarts/Components-AI-Plugins"
+      }
     }
   }
 }
