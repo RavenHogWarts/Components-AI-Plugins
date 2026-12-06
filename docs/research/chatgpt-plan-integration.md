@@ -206,7 +206,28 @@ ChatGPT 订阅授权 · v0.1.0
    - 应用内验证（临时添加 ChatGPT 连接，验证后移除、快照还原）：四种快照（套餐未启用 / 额度超限 / 未知错误码 / 未登录）的读数与底部弹层卡片文案均正确；卡片内渲染「管理用量」按钮；底部状态项显示 `ChatGPT —`；移除连接后目标随之消失，GLM/DeepSeek/Copilot 读数不受影响。
 4. 按 AGENTS.md §7 清单验证（加载/卸载释放/重载/设置即时生效/typecheck/deploy），再 `docs:readme` 提交。
 
-## 8. 参考
+## 8. 与官方 `chatgpt-plan` 插件的对比（2026-12-06 逆向其打包产物 `main.js` 3.1MB）
+
+应用官方随后发布了同题插件 `chatgpt-plan`（v0.1.0，`displayName: ChatGPT`）。它把四件事做在一个插件里：SIWC 登录、Codex CLI 用量（桌面）、手机配对、手机端用量；**用量与「套餐」标签全部来自 Codex 凭据，与 SIWC 无关**，印证了 §1/§5「SIWC 无额度 API」的结论。
+
+| 维度 | 官方 chatgpt-plan | 本仓库 chatgpt + ai-usage | 结论 |
+| --- | --- | --- | --- |
+| SIWC 端点/scope/端口/agent 名 | 完全一致（`auth.openai.com/api/accounts/*`、`openid profile email offline_access resource.invoke chatgpt.tokens.use.direct`、`127.0.0.1:1455/auth/callback`、`agent_name_hint=Obsidian Components`） | 一致 | — |
+| ID token | 只解码 claims 校验 iss/aud/exp/nonce/sub，**不验签**；端点写死，不做发现 | JWKS RS256 验签 + 发现文档校验 | 保留本实现（更严） |
+| 仅登录 / 套餐未启用 | 不支持：换码后 scope 不含 `chatgpt.tokens.use.direct` 直接报错 | 支持仅登录模式与「套餐使用未启用」状态 | 保留（Free 账号需要） |
+| 重新授权 | 带 `id_token_hint`，拒绝换账号、拒绝同 refresh_token | 带 `login_hint`，区分「重新授权 / 使用其他账号」 | 等价 |
+| 请求头 | 令牌与 API 请求都显式设置 `User-Agent`（注释：令牌端点要求应用的明确身份） | 未显式设置 | **建议补上** |
+| 传输接入方式 | 自建包装 http 传给插件内的 AI SDK 工厂 | `httpClients.installClient` + 内部头（copilot 同款） | 等价 |
+| 401 重试 | 仅当 `WWW-Authenticate` 含 `error="invalid_token"` 才刷新重试 | 任意 401 都刷新重试一次 | 可收紧（可选） |
+| 请求体改写 | 只删不支持字段 + 强制 `store:false, stream:true`；**不改 system 角色、不改工具形态** | 另做 `system→developer`、`tools→additional_tools`（官方文档与社区实测的形式） | 待真机对照；官方做法暗示服务端可能也接受扁平 tools |
+| `generate()` | 由 `stream()` 聚合 | HTTP 层聚合 SSE 为完整 response JSON | 等价 |
+| 模型目录 | 只映射 `slug/display_name`，**失败时静默返回 `[]`**（未登录也能先添加服务商） | 映射 name + reasoning 档位；失败抛错 | **建议失败回退 `[]`** |
+| 用量数据 | 桌面：`codex app-server` `account/read` + `account/rateLimits/read`，含 **`rateLimitResetCredits`（Bank 额度）**；手机：`chatgpt.com/backend-api/wham/usage` + `wham/rate-limit-reset-credits`（Bearer Codex 令牌 + `ChatGPT-Account-ID`） | ai-usage 读同一 RPC，但忽略 Bank 额度与登录态检查 | **建议 ai-usage 补 Bank 额度与 `account/read` 登录态** |
+| 手机配对 | 配对码 `xdb1.urn:uuid:<installationId>.<uuid>.<key>`（AES-GCM-256），桌面用临时 `CODEX_HOME` 跑 `codex account/login/start` 取得 Codex 凭据，与 SIWC 凭据一起加密写入 `data.json.phoneHandoff`，手机解密导入 | 未实现（§4.3 二期） | 二期按此协议实现 |
+| 状态项 | 自带 `chatgpt-codex-usage` footer | ai-usage footer | 等价 |
+| 并存 | 模板同名「ChatGPT」、同用 1455 端口 | 同 | 同时安装时模板列表会出现两个 ChatGPT，仅同时登录时才会抢端口 |
+
+## 9. 参考
 
 - 官方总览：<https://developers.openai.com/siwc/token-sharing-open-source>
 - 注册与登录：<https://developers.openai.com/siwc/token-sharing-open-source/sign-in>
