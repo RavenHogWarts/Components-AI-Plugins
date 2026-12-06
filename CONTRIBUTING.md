@@ -32,7 +32,7 @@ pnpm --filter my-plugin deploy   # 类型检查 + 构建 + 部署到 <VAULT_ROOT
 ## 提交与 PR
 
 - 提交信息遵循 Conventional Commits（`feat(scope): …` / `fix(scope): …` / `docs:` / `chore:` / `build:` / `refactor:`），scope 用插件名。
-- 一个 PR 只做一件事；新插件请同时补齐 `plugin.json`（含 `license`/`author` 字段）与 README 描述，运行 `pnpm docs:readme` 更新插件列表。
+- 一个 PR 只做一件事；新插件请同时补齐 `plugin.json`（`id`/`name`/`version`/`authors`/`license`、`translations` 与更新声明，格式见 AGENTS.md §3）与 README 描述，运行 `pnpm docs:readme` 更新插件列表。
 - PR 提交前自查（见 PR 模板）：`pnpm lint`、`pnpm --filter <name> typecheck`、`pnpm --filter <name> deploy` 成功；在应用内实际触发一次核心功能，并确认禁用后资源释放、重载后功能恢复。
 
 ## 发版（维护者）

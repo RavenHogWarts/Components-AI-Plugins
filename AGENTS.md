@@ -6,7 +6,7 @@
 
 ```text
 plugins/<name>/        插件工程（只放业务代码）
-  ├── plugin.json      清单：name + version + extensions(displayName/platforms) + 开源元数据(license/author/homepage/repository/keywords)
+  ├── plugin.json      清单：id（kebab 身份）+ name（显示名）+ version + authors/platforms/translations + 开源元数据(license/homepage/repository/keywords) + extensions(更新声明)
   ├── src/             TypeScript 源码；入口 main.ts，default export Plugin 子类
   └── build.mjs        两行：调用 scripts/build-kit.mjs
 packages/ai-plugin-kit 共享包（设置 UI/存储/弹层/轮询/格式化/视图挂载/工作区指南注入）
@@ -18,7 +18,7 @@ LICENSE / THIRD-PARTY-NOTICES.md / CONTRIBUTING.md   开源协议（MIT）、第
 ```
 
 - 目标库路径在根目录 `.env`：`VAULT_ROOT=E:\WorkSpace\Obsidian\Scriptorium`
-- 部署产物：`<VAULT_ROOT>/.agents/plugins/<name>/{plugin.json, xdb-ai/main.js}`；静态样式放插件根目录 `styles.css`（部署自动复制，加载期生效、卸载自动移除）
+- 部署产物：`<VAULT_ROOT>/.agents/plugins/<id>/{plugin.json, xdb-ai/main.js}`（目录名 = 清单 `id`）；静态样式放插件根目录 `styles.css`（部署自动复制，加载期生效、卸载自动移除）
 
 ## 2. 环境与命令
 
@@ -54,18 +54,31 @@ GitHub Actions 的 `release.yml` 工作流（触发条件 `push: tags: ['*-v*']`
 
 ```json
 {
-  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
-  "name": "my-plugin",
+  "id": "my-plugin",
+  "name": "显示名",
   "description": "……",
   "version": "0.1.0",
+  "authors": [{ "name": "RavenHogWarts", "url": "https://github.com/RavenHogWarts" }],
+  "platforms": ["all"],
+  "license": "MIT",
+  "translations": {
+    "zh-CN": { "name": "显示名", "description": "……" },
+    "zh-TW": { "name": "顯示名", "description": "……" },
+    "en": { "name": "Display Name", "description": "…" }
+  },
   "extensions": {
-    "xdb-ai": { "updateUrl": "https://github.com/RavenHogWarts/Components-AI-Plugins" },
-    "io.github.vran-dev.xdb": { "displayName": "显示名", "platforms": ["all"] }
+    "io.github.ravenhogwarts.plugins": {
+      "update": { "type": "github-releases", "url": "https://github.com/RavenHogWarts/Components-AI-Plugins" }
+    }
   }
 }
 ```
 
-**更新地址**：本仓库插件的 `extensions["xdb-ai"].updateUrl` 统一指向仓库地址，`ravenhogwarts-plugin-updater`（RavenHogWarts 插件更新器，非官方）据此在 AI 设置的插件列表里提供「检查/更新」按钮：GitHub 仓库地址 → 从 Releases 资产 `<name>-v<version>.zip` 取最高版本；其他 URL → 视为版本清单 JSON `{ version, url, notes?, name? }`。更新只覆盖包内文件（不动 `data.json`），完成后自动重载；包内清单缺少 `updateUrl` 时写回本地已声明的值。未声明 `updateUrl` 的外部插件走「默认更新源」兜底（更新器设置，缺省为本仓库地址）：该仓库 Releases 里有 `<name>-v*.zip` 资产才纳入管理，更新后把地址写回其清单，因此老版本 Release 无需为此重发。应用本身没有该扩展点，按钮是 DOM 注入（按行标题匹配、MutationObserver 跟随重渲染）。
+**身份与显示名**：`id` 是稳定身份（kebab-case，与目录名、部署目录、tag `<id>-v<version>`、资产 `<id>-v<version>.zip`、`pluginManager` 的参数一致）；`name` 只是默认显示名。代码里凡当身份用的地方一律取 `manifest.id` / `PluginInfo.name`，**不要用 `manifest.name`**。
+
+**多语言**：顶层文本为中文（与 README、Release 说明一致）；`translations` 按 BCP 47 标签给出各语言的 `name`/`description`，应用查找顺序为精确 locale → 中文别名（zh-HK → zh-TW）→ 基础语言 → `en` → 顶层。加了 `en` 就必须同时写 `zh-CN`，否则简中用户会先命中 `en` 看到英文。`pnpm new` 生成后记得补 `translations`。
+
+**更新声明**：`extensions["io.github.ravenhogwarts.plugins"].update`（`type`: `github-releases` | `manifest`，`url`，可选 `prerelease`），统一指向本仓库地址。`ravenhogwarts-plugin-updater`（RavenHogWarts 插件更新器，非官方）据此在 AI 设置的插件列表里提供「检查/更新」按钮：`github-releases` → 从 Releases 资产 `<id>-v<version>.zip` 取最高稳定版；`manifest` → 自托管 JSON `{ id, version, url, notes? }`。更新只覆盖包内文件（不动 `data.json`），**不改写任何插件的清单**，完成后自动重载；包内清单的 `id` 必须与目标插件一致。旧约定 `extensions["xdb-ai"].updateUrl` 只读兼容（`xdb-ai` 是官方平台命名空间，不要再往里写字段），设置页会提示迁移。未声明来源的外部插件走「默认更新源」兜底（更新器设置，缺省为本仓库地址）：该仓库 Releases 里有 `<id>-v*.zip` 资产才纳入管理。应用本身没有该扩展点，按钮是 DOM 注入（按行标题匹配「顶层 name ∪ 各翻译 name」、MutationObserver 跟随重渲染）。
 
 ### 入口骨架（src/main.ts）
 
@@ -134,9 +147,9 @@ order：官方项 conversation-agent=-1000、conversation-usage=1000；自己取
 | 定时任务 | `jobManager.saveJob({id,title,instruction,schedule})` | schedule 为 iCalendar 文本 |
 | 打开页面 | `panelViewManager.openView(viewId, params, mode)` | mode: current/tab/split/panel |
 
-- **完整类型**：`vendor/ai-api/index.d.ts`（287KB，IDE 直接补全；覆盖会话/消息/模型/工具/Hook 上下文/中断/MCP/文件/HTTP/界面扩展/xdb 数据库）
-- **方法速查**：`docs/api/services.md`；**类型契约**：`docs/api/core-types.md`；**服务总览（85 个）**：`docs/services-overview.md`；**内置功能与官方插件、设置格式、用量协议**：`docs/api/builtin-plugins.md`；**符号索引**：`docs/api/symbols.md`
-- 以上为全量离线快照（2026-12-04 抓取），一般开发无需联网/无需应用内 Agent。若应用升级后契约变化，在应用内按下列流程机械刷新：
+- **完整类型**：`vendor/ai-api/index.d.ts`（约 290KB，IDE 直接补全；覆盖会话/消息/模型/工具/Hook 上下文/中断/MCP/文件/HTTP/界面扩展/xdb 数据库）
+- **方法速查**：`docs/api/services.md`；**类型契约**：`docs/api/core-types.md`；**服务总览**：`docs/services-overview.md`；**内置功能与官方插件、设置格式、用量协议**：`docs/api/builtin-plugins.md`；**符号索引**：`docs/api/symbols.md`；**清单格式与更新声明的决策记录**：`docs/design/manifest-v2-and-update-source.md`
+- 以上为全量离线快照（2026-12-06 抓取；`core-types.md`/`builtin-plugins.md` 为手工摘录，不是生成物），一般开发无需联网/无需应用内 Agent。若应用升级后契约变化，在应用内按下列流程机械刷新：
   1. `pnpm --filter <x> build` 前先在应用内运行 `node scripts/snapshot-api.mjs --crawl` 打印的抓取脚本（用 Creator Agent 的 `execute_js` 执行），把每个已注册 Service 与 `inspect_docs` 的全部文档写入 `docs/api/snapshot.json`；
   2. 回到仓库根执行 `node scripts/snapshot-api.mjs`：由 `snapshot.json` 重新生成 `vendor/ai-api/index.d.ts`、`docs/services-overview.md`、`docs/api/services.md`、`docs/api/symbols.md`；
   3. 运行 `pnpm -r --no-bail run typecheck` 校验新契约，修复各插件与 kit 后提交（`snapshot.json`/`symbols.md`/生成脚本一并提交，勿删）。
@@ -171,6 +184,7 @@ order：官方项 conversation-agent=-1000、conversation-usage=1000；自己取
 10. **改设置立即生效**：设置保存在视图层即时 `store.update`，运行逻辑用 getter 读取当前值；不要只在加载时读一次。
 11. **EPERM rename 是并发读取撞车**：应用 `files.process` 用「写 `.ca-<uuid>` 临时文件 + rename」原子写且无重试；Windows 下 rename 瞬间只要有人 `readText` 同一文件（`getById` 即触发）就抛 `EPERM: operation not permitted, rename …session.json.ca-… -> …session.json`。回合结束时读取最密集，写 session 一律：避开回合结束窗口、用 `fileApi.process` 而非 read+write、对 EPERM/EBUSY 退避重试（kit `withFsRetry`）。根因与上游建议见 `docs/upstream/issue-files-process-eperm.md`。
 12. **`sessionManager.delete()` 当前整体失败**：它依赖 `files.trash`，而 trash 在当前版本对任意路径都抛 `Failed to create FileOperation instance`，官方「删除会话」同样失败（行内红字，记录与文件夹原样保留）。删会话一律用 kit `createSessionRemover`：先走官方 delete，失败则永久删除会话文件夹、`getById` 确认记录消失、补发 `session.removed`；不要在各插件里各自实现退级。上游问题见 `docs/upstream/issue-session-delete-file-operation.md`。
+13. **`manifest.name` 不是身份**：官方 `Manifest` 以 `id` 为稳定身份，`name` 是默认显示名（可被 `translations` 本地化）。`pluginManager.get/disable/enable`、`info.manifest` 相关判断、发布资产与 tag 一律用 `manifest.id`（即 `PluginInfo.name`）；用显示名会静默失败（`get()` 返回 undefined、控制调用 reject）——曾导致 `turn-loading-style` 读不到素材目录、更新器全部报「安装包不匹配」。应用会把旧格式清单（无 `id`）就地迁移重写，所以仓库里的 `plugin.json` 必须直接写新格式，否则每次部署都会覆盖掉迁移结果。
 
 ## 7. 验证清单（每个插件发布前）
 
