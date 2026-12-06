@@ -73,8 +73,9 @@ for (const name of names) {
     console.log(`[skip] ${tag} 已有 Release`);
     continue;
   }
-  // 删除远端孤儿 tag（上次批量推送可能已存在但未触发）
-  if (ok(`git push origin :refs/tags/${tag}`)) {
+  // 删除远端孤儿 tag（上次批量推送可能已存在但未触发）；git 对删除不存在的远端 ref 也返回成功，先查再删才不会误报
+  const orphan = ok(`git ls-remote --exit-code --tags origin refs/tags/${tag}`);
+  if (orphan && ok(`git push origin :refs/tags/${tag}`)) {
     console.log(`[clean] 删除远端孤儿 tag ${tag}`);
   }
   // 逐个推送，确保触发工作流
